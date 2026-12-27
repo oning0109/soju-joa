@@ -37,7 +37,47 @@ const missionDesc = document.getElementById('mission-desc');
 
 const startGameBtn = document.getElementById('start-game-btn');
 const rollDiceBtn = document.getElementById('roll-dice-btn');
+const endGameBtn = document.getElementById('end-game-btn');
 const resetGameBtn = document.getElementById('reset-game-btn');
+
+const rankingModal = document.getElementById('ranking-modal');
+const rankingList = document.getElementById('ranking-list');
+const closeRankingBtn = document.getElementById('close-ranking-btn');
+
+const minigameBox = document.getElementById('minigame-box');
+const mgTitle = document.getElementById('mg-title');
+const mgClicker = document.getElementById('mg-clicker');
+const mgP1Score = document.getElementById('mg-p1-score');
+const mgP2Score = document.getElementById('mg-p2-score');
+const mgClickBtn = document.getElementById('mg-click-btn');
+const mgMemory = document.getElementById('mg-memory');
+const mgMemoryStatus = document.getElementById('mg-memory-status');
+const memPads = document.querySelectorAll('.mem-pad');
+
+const mgReaction = document.getElementById('mg-reaction');
+const mgReactionStatus = document.getElementById('mg-reaction-status');
+const mgReactionBtn = document.getElementById('mg-reaction-btn');
+
+const mgOddeven = document.getElementById('mg-oddeven');
+const mgOddBtn = document.getElementById('mg-odd-btn');
+const mgEvenBtn = document.getElementById('mg-even-btn');
+
+const mgTiming = document.getElementById('mg-timing');
+const timingCursor = document.getElementById('timing-cursor');
+const mgTimingBtn = document.getElementById('mg-timing-btn');
+
+const mgVote = document.getElementById('mg-vote');
+const mgVoteStatus = document.getElementById('mg-vote-status');
+const mgVoteList = document.getElementById('mg-vote-list');
+
+let memoryInput = [];
+let memoryTarget = [];
+let memoryInteractive = false;
+let reactionReadyAt = 0;
+let reactionTimer = null;
+let timingPos = 0;
+let timingDir = 1;
+let timingInterval = null;
 
 const playerCount = document.getElementById('player-count');
 const playerList = document.getElementById('player-list');
@@ -78,6 +118,36 @@ function connectSocket() {
 
   socket.on('roomUpdated', (room) => {
     updateUI(room);
+  });
+
+  socket.on('gameEnded', ({ rankings, room }) => {
+    updateUI(room);
+    const medals = ['🥇 1등', '🥈 2등', '🥉 3등'];
+    rankingList.innerHTML = '';
+    rankings.forEach((r, idx) => {
+      const li = document.createElement('li');
+      li.className = 'ranking-item';
+      li.innerHTML = `
+        <div class="player-left">
+          <span>${medals[idx] || `${r.rank}등`}</span>
+          <img src="${r.avatarUrl}" class="avatar-sm" style="width:28px;height:28px" />
+          <span>${r.nickname}</span>
+        </div>
+        <div class="player-stats">
+          <span class="xp-badge">⚡ ${r.xp} XP</span>
+          <span class="drink-badge">🍺 ${r.drinks}잔</span>
+        </div>
+      `;
+      rankingList.appendChild(li);
+    });
+    rankingModal.classList.remove('hidden');
+  });
+
+  socket.on('minigameUpdate', (mg) => {
+    if (mg.type === 'CLICKER') {
+      mgP1Score.textContent = `${mg.p1.nickname}: ${mg.p1.clicks}`;
+      mgP2Score.textContent = `${mg.p2.nickname}: ${mg.p2.clicks}`;
+    }
   });
 
   socket.on('diceRolled', ({ dice, room }) => {
@@ -150,6 +220,83 @@ rollDiceBtn.addEventListener('click', () => {
   socket.emit('rollDice');
 });
 resetGameBtn.addEventListener('click', () => socket && socket.emit('resetGame'));
+endGameBtn.addEventListener('click', () => socket && socket.emit('endGame'));
+closeRankingBtn.addEventListener('click', () => rankingModal.classList.add('hidden'));
+mgClickBtn.addEventListener('click', () => socket && socket.emit('minigameClick'));
+
+mgReactionBtn.addEventListener('click', () => {
+  if (reactionReadyAt === 0) {
+    clearTimeout(reactionTimer);
+    socket.emit('minigameResult', { type: 'REACTION', success: false, detail: '순발력(부정출발)' });
+    return;
+  }
+  const diff = Date.now() - reactionReadyAt;
+  reactionReadyAt = 0;
+  socket.emit('minigameResult', { type: 'REACTION', success: diff <= 500, detail: `순발력(${diff}ms)` });
+});
+
+mgOddBtn.addEventListener('click', () => submitOddEven(1));
+mgEvenBtn.addEventListener('click', () => submitOddEven(0));
+function submitOddEven(choice) {
+  const num = Math.floor(Math.random() * 6) + 1;
+  socket.emit('minigameResult', { type: 'ODDEVEN', success: num % 2 === choice, detail: `홀짝(주사위 ${num})` });
+}
+
+mgTimingBtn.addEventListener('click', () => {
+  clearInterval(timingInterval);
+  timingInterval = null;
+  const ok = timingPos >= 65 && timingPos <= 90;
+  socket.emit('minigameResult', { type: 'TIMING', success: ok, detail: `타이밍(${Math.round(timingPos)})` });
+});
+
+memPads.forEach((pad) => {
+  pad.addEventListener('click', () => {
+    if (!memoryInteractive) return;
+    const idx = Number(pad.dataset.idx);
+    flashPad(idx);
+    memoryInput.push(idx);
+
+    const step = memoryInput.length - 1;
+    if (memoryInput[step] !== memoryTarget[step]) {
+      memoryInteractive = false;
+      mgMemoryStatus.textContent = '❌ 틀렸습니다!';
+      socket.emit('memoryResult', { success: false });
+      return;
+    }
+
+    if (memoryInput.length === memoryTarget.length) {
+      memoryInteractive = false;
+      mgMemoryStatus.textContent = '🎉 성공! +250 XP!';
+      socket.emit('memoryResult', { success: true });
+    }
+  });
+});
+
+function flashPad(idx) {
+  const pad = document.querySelector(`.mem-pad[data-idx="${idx}"]`);
+  if (!pad) return;
+  pad.classList.add('lit');
+  setTimeout(() => pad.classList.remove('lit'), 320);
+}
+
+function startMemorySequence(sequence) {
+  memoryTarget = sequence;
+  memoryInput = [];
+  memoryInteractive = false;
+  mgMemoryStatus.textContent = '👀 패턴을 잘 기억하세요!';
+
+  sequence.forEach((idx, i) => {
+    setTimeout(() => {
+      flashPad(idx);
+      if (i === sequence.length - 1) {
+        setTimeout(() => {
+          memoryInteractive = true;
+          mgMemoryStatus.textContent = '👆 이제 순서대로 누르세요!';
+        }, 420);
+      }
+    }, 600 + i * 520);
+  });
+}
 
 function enterGame(room, board) {
   boardData = board;
@@ -194,6 +341,7 @@ function updateUI(room) {
   startGameBtn.classList.toggle('hidden', !(isHost && !isPlaying));
   rollDiceBtn.classList.toggle('hidden', !isMyTurn);
   rollDiceBtn.disabled = !isMyTurn;
+  endGameBtn.classList.toggle('hidden', !(isHost && isPlaying));
   resetGameBtn.classList.toggle('hidden', !(isHost && isPlaying));
 
   if (!isPlaying) {
@@ -245,6 +393,101 @@ function updateUI(room) {
     missionCard.classList.add('hidden');
   }
 
+  // 미니게임 UI 처리
+  if (room.activeMinigame) {
+    const mg = room.activeMinigame;
+    minigameBox.classList.remove('hidden');
+    rollDiceBtn.classList.add('hidden');
+    mgClicker.classList.add('hidden');
+    mgMemory.classList.add('hidden');
+    mgReaction.classList.add('hidden');
+    mgOddeven.classList.add('hidden');
+    mgTiming.classList.add('hidden');
+    mgVote.classList.add('hidden');
+
+    if (mg.type === 'CLICKER') {
+      mgTitle.textContent = '⚡ 5초 연타 대결! (승자 +200 XP 뺏기)';
+      mgClicker.classList.remove('hidden');
+      mgP1Score.textContent = `${mg.p1.nickname}: ${mg.p1.clicks}`;
+      mgP2Score.textContent = `${mg.p2.nickname}: ${mg.p2.clicks}`;
+      const isParticipant = mg.p1.id === socket.id || mg.p2.id === socket.id;
+      mgClickBtn.disabled = !isParticipant;
+      mgClickBtn.textContent = isParticipant ? '⚡ 광클하세요!' : '👀 구경 중...';
+    } else if (mg.type === 'MEMORY') {
+      mgTitle.textContent = `🧠 ${mg.nickname}님의 기억력 테스트!`;
+      mgMemory.classList.remove('hidden');
+      if (mg.playerId === socket.id && memoryTarget !== mg.sequence) {
+        startMemorySequence(mg.sequence);
+      } else if (mg.playerId !== socket.id) {
+        memoryInteractive = false;
+        mgMemoryStatus.textContent = `${mg.nickname}님이 도전 중...`;
+      }
+    } else if (mg.type === 'REACTION') {
+      mgTitle.textContent = `🎯 ${mg.nickname}님의 순발력 게임!`;
+      mgReaction.classList.remove('hidden');
+      const isMe = mg.playerId === socket.id;
+      mgReactionBtn.disabled = !isMe;
+      if (isMe && !reactionTimer && reactionReadyAt === 0) {
+        mgReactionBtn.textContent = '대기 중...';
+        mgReactionBtn.className = 'btn btn-outline';
+        reactionTimer = setTimeout(() => {
+          reactionReadyAt = Date.now();
+          mgReactionBtn.textContent = '지금 클릭!!';
+          mgReactionBtn.className = 'btn btn-yellow';
+          reactionTimer = null;
+        }, 1200 + Math.random() * 2000);
+      } else if (!isMe) {
+        mgReactionBtn.textContent = '도전 중...';
+      }
+    } else if (mg.type === 'ODDEVEN') {
+      mgTitle.textContent = `🎲 ${mg.nickname}님의 홀짝 맞히기!`;
+      mgOddeven.classList.remove('hidden');
+      const isMe = mg.playerId === socket.id;
+      mgOddBtn.disabled = !isMe;
+      mgEvenBtn.disabled = !isMe;
+    } else if (mg.type === 'TIMING') {
+      mgTitle.textContent = `⏱️ ${mg.nickname}님의 타이밍 게임!`;
+      mgTiming.classList.remove('hidden');
+      const isMe = mg.playerId === socket.id;
+      mgTimingBtn.disabled = !isMe;
+      if (isMe && !timingInterval) {
+        timingPos = 0;
+        timingDir = 1;
+        timingInterval = setInterval(() => {
+          timingPos += timingDir * 3.5;
+          if (timingPos >= 98 || timingPos <= 0) timingDir *= -1;
+          timingCursor.style.left = `${timingPos}%`;
+        }, 20);
+      }
+    } else if (mg.type === 'VOTE') {
+      mgTitle.textContent = '👉 마녀사냥! (최다 지목자 1잔 & -150 XP)';
+      mgVote.classList.remove('hidden');
+      const alreadyVoted = Boolean(mg.votes[socket.id]);
+      const votedCount = Object.keys(mg.votes).length;
+      mgVoteStatus.textContent = alreadyVoted
+        ? `투표 완료! 다른 사람 기다리는 중... (${votedCount}/${room.players.length})`
+        : `마실 사람 1명을 지목하세요! (${votedCount}/${room.players.length})`;
+
+      mgVoteList.innerHTML = '';
+      room.players.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-outline';
+        btn.textContent = p.nickname;
+        btn.disabled = alreadyVoted;
+        btn.addEventListener('click', () => socket.emit('votePlayer', { targetId: p.id }));
+        mgVoteList.appendChild(btn);
+      });
+    }
+  } else {
+    minigameBox.classList.add('hidden');
+    memoryTarget = [];
+    clearInterval(timingInterval);
+    timingInterval = null;
+    clearTimeout(reactionTimer);
+    reactionTimer = null;
+    reactionReadyAt = 0;
+  }
+
   playerCount.textContent = room.players.length;
   playerList.innerHTML = '';
   room.players.forEach((p, idx) => {
@@ -260,7 +503,10 @@ function updateUI(room) {
         <img src="${p.avatarUrl}" alt="${p.nickname}" class="avatar-sm" style="width:24px;height:24px;border-color:${p.color}" />
         <span>${hostTag}${p.nickname}${islandTag}</span>
       </div>
-      <span>${p.position + 1}번 칸</span>
+      <div class="player-stats">
+        <span class="xp-badge">⚡ ${p.xp} XP</span>
+        <span class="drink-badge">🍺 ${p.drinks}잔 (${p.position + 1}번)</span>
+      </div>
     `;
     playerList.appendChild(li);
   });

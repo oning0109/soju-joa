@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
-// .env 파일 간단 로드 (외부 패키지 불필요)
+// .env 파일 간단 로드
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) {
   fs.readFileSync(envPath, 'utf-8')
@@ -29,7 +29,6 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// 메모리 세션 저장소 (sessionId -> { discordId, nickname, username, avatarUrl })
 const sessions = new Map();
 
 function parseCookies(cookieHeader) {
@@ -52,19 +51,17 @@ function getSessionUser(req) {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// 현재 로그인 유저 정보 확인
 app.get('/api/me', (req, res) => {
   const user = getSessionUser(req);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   res.json({ user });
 });
 
-// 디스코드 OAuth2 로그인 시작
 app.get('/auth/discord', (req, res) => {
   if (!DISCORD_CLIENT_ID || !DISCORD_CLIENT_SECRET) {
     return res
       .status(500)
-      .send('서버에 DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET이 설정되지 않았습니다. (.env 파일을 확인하세요)');
+      .send('서버에 DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET이 설정되지 않았습니다.');
   }
   const params = new URLSearchParams({
     client_id: DISCORD_CLIENT_ID,
@@ -75,7 +72,6 @@ app.get('/auth/discord', (req, res) => {
   res.redirect(`https://discord.com/api/oauth2/authorize?${params.toString()}`);
 });
 
-// 디스코드 OAuth2 콜백
 app.get('/auth/discord/callback', async (req, res) => {
   const { code } = req.query;
   if (!code) return res.redirect('/?auth_error=no_code');
@@ -129,28 +125,28 @@ app.post('/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-// 1~20번 주루마블 보드판 데이터 (첨부 이미지 기준)
+// 1~20번 XP + 음주 + 5종 미니게임 보드판
 const BOARD_TILES = [
-  { id: 1, title: '출발', desc: '한 바퀴 완주 시 축하주 한 잔!', icon: '🚩', color: 'cyan' },
-  { id: 2, title: '나만 마셔', desc: '걸린 사람 혼자 시원하게 한 잔!', icon: '🥛', color: 'pink' },
-  { id: 3, title: '나 빼고 다 마셔', desc: '나를 제외한 나머지 전원 한 잔!', icon: '🍻', color: 'cyan' },
-  { id: 4, title: '다 같이 짠', desc: '모두 함께 건배하고 한 잔!', icon: '🥂', color: 'yellow' },
-  { id: 5, title: '노래 한 소절', desc: '마이크 켜고 노래 한 소절 부르기! (실패 시 원샷)', icon: '🎤', color: 'pink' },
-  { id: 6, title: '물 한 잔', desc: '잠시 쉬어가는 타임! 물 한 잔 마시기', icon: '💧', color: 'cyan' },
-  { id: 7, title: '지목 마시기', desc: '원하는 사람 1명을 지목해서 마시게 하기!', icon: '👆', color: 'yellow' },
-  { id: 8, title: '말투 제한', desc: '다음 내 턴까지 정해진 말투 쓰기 (예: ~다냥, 사극체)', icon: '💬', color: 'pink' },
-  { id: 9, title: '안주 타임', desc: '모두 맛있게 안주 하나씩 먹기!', icon: '🥗', color: 'cyan' },
-  { id: 10, title: '주사위 한 번 더', desc: '보너스! 주사위를 한 번 더 굴립니다.', icon: '🎲', color: 'yellow', special: 'EXTRA_TURN' },
-  { id: 11, title: '원샷', desc: '자비란 없다! 지금 당장 원샷!', icon: '🍷', color: 'pink' },
-  { id: 12, title: '영어 금지', desc: '다음 내 턴까지 영어 사용 금지! (어기면 한 잔)', icon: '🚫', color: 'cyan' },
-  { id: 13, title: '눈치게임', desc: '지금 바로 눈치게임 시작! 걸리거나 마지막에 남은 사람 한 잔!', icon: '👀', color: 'yellow' },
-  { id: 14, title: '밸런스 게임', desc: '주제 하나 던지고 소수파가 마시기! (동점이면 다 같이 한 잔)', icon: '⚖️', color: 'pink' },
-  { id: 15, title: '초성퀴즈', desc: '내가 내는 초성 퀴즈! 가장 늦게 맞힌 사람 한 잔', icon: 'ㄱㄴㄷ', color: 'cyan' },
-  { id: 16, title: '칭찬 3가지', desc: '지목한 사람의 칭찬 3가지 말하기 (못하면 한 잔)', icon: '👍', color: 'yellow' },
-  { id: 17, title: '2잔 마시기', desc: '오늘의 당첨! 두 잔 연속 마시기', icon: '🍻', color: 'pink' },
+  { id: 1, title: '출발', desc: '완주 보너스 +200 XP!', icon: '🚩', color: 'cyan', xp: 0 },
+  { id: 2, title: '누구와 건배~', desc: '원하는 사람 1명 지목해서 같이 1잔! (+100 XP)', icon: '🥂', color: 'pink', xp: 100, drinks: 1 },
+  { id: 3, title: '⚡ 연타 대결', desc: '랜덤 상대와 5초 광클! 승자 +200 XP 뺏기 (패자 +1잔)', icon: '⚡', color: 'yellow', minigame: 'CLICKER' },
+  { id: 4, title: '나 빼고 건배~', desc: '나를 제외한 나머지 전원 1잔 마시기!', icon: '🍻', color: 'cyan', othersDrinks: 1, xp: 100 },
+  { id: 5, title: '🎯 순발력 게임', desc: '초록불이 켜지면 0.5초 안에 클릭! (성공 +200 XP / 실패 +1잔)', icon: '🎯', color: 'pink', minigame: 'REACTION' },
+  { id: 6, title: '물 한 잔', desc: '잠시 쉬어가는 타임! +50 XP', icon: '💧', color: 'cyan', xp: 50 },
+  { id: 7, title: '🧠 기억력 게임', desc: '네온 패턴 기억하기! 성공 +250 XP / 실패 -150 XP & +1잔', icon: '🧠', color: 'yellow', minigame: 'MEMORY' },
+  { id: 8, title: '🎲 홀짝 맞히기', desc: '주사위 홀/짝 맞히기! 성공 +150 XP / 실패 -100 XP & +1잔', icon: '🎲', color: 'pink', minigame: 'ODDEVEN' },
+  { id: 9, title: '안주 타임', desc: '맛있게 안주 먹고 +100 XP 회복!', icon: '🥗', color: 'cyan', xp: 100 },
+  { id: 10, title: '주사위 한 번 더', desc: '보너스! +100 XP & 주사위 한 번 더!', icon: '✨', color: 'yellow', xp: 100, special: 'EXTRA_TURN' },
+  { id: 11, title: '원샷 벌칙', desc: '자비란 없다! +2잔 마시고 -100 XP', icon: '🍷', color: 'pink', xp: -100, drinks: 2 },
+  { id: 12, title: '⏱️ 타이밍 게임', desc: '게이지를 초록 구간에 멈추기! 성공 +250 XP / 실패 +1잔', icon: '⏱️', color: 'cyan', minigame: 'TIMING' },
+  { id: 13, title: '누구와 건배~', desc: '마음에 드는 친구와 함께 1잔! (+100 XP)', icon: '🥂', color: 'yellow', xp: 100, drinks: 1 },
+  { id: 14, title: '👉 마녀사냥', desc: '모두 1명씩 지목! 가장 많이 지목된 사람이 1잔 (-150 XP)', icon: '👉', color: 'pink', minigame: 'VOTE' },
+  { id: 15, title: '🧠 기억력 게임', desc: '네온 패턴 기억하기! 성공 +250 XP / 실패 -150 XP & +1잔', icon: '🧠', color: 'cyan', minigame: 'MEMORY' },
+  { id: 16, title: '대박 찬스', desc: '잭팟! +300 XP 획득', icon: '🏆', color: 'yellow', xp: 300 },
+  { id: 17, title: '나 빼고 건배~', desc: '나 빼고 전원 1잔! 나는 +150 XP', icon: '🍻', color: 'pink', othersDrinks: 1, xp: 150 },
   { id: 18, title: '순서 바꾸기', desc: '진행 방향이 반대로 바뀝니다!', icon: '🔄', color: 'cyan', special: 'REVERSE' },
-  { id: 19, title: '무인도', desc: '무인도에 갇혔습니다! 다음 1턴을 쉽니다.', icon: '🏝️', color: 'yellow', special: 'ISLAND' },
-  { id: 20, title: '모두 반샷', desc: '마지막 칸 기념! 다 같이 반샷!', icon: '🥃', color: 'pink' }
+  { id: 19, title: '무인도', desc: '무인도에 갇혔습니다! 다음 1턴 쉬기 (-50 XP)', icon: '🏝️', color: 'yellow', xp: -50, special: 'ISLAND' },
+  { id: 20, title: '모두 건배~', desc: '마지막 칸 기념! 전원 +1잔 & +100 XP', icon: '🥃', color: 'pink', allXp: 100, allDrinks: 1 }
 ];
 
 const PLAYER_COLORS = [
@@ -159,6 +155,7 @@ const PLAYER_COLORS = [
 ];
 
 const MAX_PLAYERS = 8;
+const INITIAL_XP = 1000;
 const rooms = new Map();
 
 function generateRoomCode() {
@@ -179,6 +176,7 @@ function sanitizeRoomState(room) {
     currentTurnIndex: room.currentTurnIndex,
     direction: room.direction,
     lastEvent: room.lastEvent,
+    activeMinigame: room.activeMinigame,
     logs: room.logs.slice(-15)
   };
 }
@@ -189,13 +187,10 @@ function advanceTurn(room) {
   room.currentTurnIndex = (room.currentTurnIndex + room.direction + len) % len;
 }
 
-// Socket.io 인증 미들웨어: 디스코드 로그인된 세션만 허용
 io.use((socket, next) => {
   const cookies = parseCookies(socket.handshake.headers.cookie);
   const user = cookies.sid ? sessions.get(cookies.sid) : null;
-  if (!user) {
-    return next(new Error('UNAUTHORIZED'));
-  }
+  if (!user) return next(new Error('UNAUTHORIZED'));
   socket.data.user = user;
   next();
 });
@@ -212,6 +207,8 @@ io.on('connection', (socket) => {
       avatarUrl: user.avatarUrl,
       color: PLAYER_COLORS[0],
       position: 0,
+      xp: INITIAL_XP,
+      drinks: 0,
       skipTurn: 0
     };
 
@@ -223,6 +220,7 @@ io.on('connection', (socket) => {
       currentTurnIndex: 0,
       direction: 1,
       lastEvent: null,
+      activeMinigame: null,
       logs: [`🎉 ${user.nickname}님이 방을 만들었습니다. (방 코드: ${code})`]
     };
 
@@ -250,6 +248,8 @@ io.on('connection', (socket) => {
       avatarUrl: user.avatarUrl,
       color: availableColor,
       position: 0,
+      xp: INITIAL_XP,
+      drinks: 0,
       skipTurn: 0
     };
 
@@ -269,11 +269,14 @@ io.on('connection', (socket) => {
     room.status = 'playing';
     room.currentTurnIndex = 0;
     room.direction = 1;
+    room.activeMinigame = null;
     room.players.forEach((p) => {
       p.position = 0;
+      p.xp = INITIAL_XP;
+      p.drinks = 0;
       p.skipTurn = 0;
     });
-    room.logs.push('🚀 게임이 시작되었습니다! 첫 번째 차례부터 주사위를 굴려주세요.');
+    room.logs.push('🚀 게임 시작! 모두 1,000 XP를 가지고 출발합니다.');
     room.lastEvent = null;
 
     io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
@@ -281,7 +284,7 @@ io.on('connection', (socket) => {
 
   socket.on('rollDice', () => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.status !== 'playing') return;
+    if (!room || room.status !== 'playing' || room.activeMinigame) return;
 
     const currentPlayer = room.players[room.currentTurnIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id) return;
@@ -292,9 +295,6 @@ io.on('connection', (socket) => {
       room.logs.push(msg);
       room.lastEvent = {
         player: currentPlayer.nickname,
-        avatarUrl: currentPlayer.avatarUrl,
-        color: currentPlayer.color,
-        dice: 0,
         tile: BOARD_TILES[currentPlayer.position],
         message: msg
       };
@@ -308,39 +308,242 @@ io.on('connection', (socket) => {
     const newPos = (oldPos + dice) % BOARD_TILES.length;
     currentPlayer.position = newPos;
 
-    const tile = BOARD_TILES[newPos];
-    let extraTurn = false;
-
-    if (tile.special === 'EXTRA_TURN') {
-      extraTurn = true;
-    } else if (tile.special === 'REVERSE') {
-      room.direction *= -1;
-    } else if (tile.special === 'ISLAND') {
-      currentPlayer.skipTurn = 1;
+    const passStart = oldPos + dice >= BOARD_TILES.length && newPos !== 0;
+    if (passStart) {
+      currentPlayer.xp += 200;
     }
 
-    const passStart = oldPos + dice >= BOARD_TILES.length && newPos !== 0;
+    const tile = BOARD_TILES[newPos];
+
+    // 일반 XP / 음주 효과 적용
+    if (tile.xp) currentPlayer.xp = Math.max(0, currentPlayer.xp + tile.xp);
+    if (tile.drinks) currentPlayer.drinks += tile.drinks;
+    if (tile.allXp) {
+      room.players.forEach((p) => {
+        p.xp = Math.max(0, p.xp + tile.allXp);
+      });
+    }
+    if (tile.allDrinks) {
+      room.players.forEach((p) => {
+        p.drinks += tile.allDrinks;
+      });
+    }
+    if (tile.othersDrinks) {
+      room.players.forEach((p) => {
+        if (p.id !== currentPlayer.id) p.drinks += tile.othersDrinks;
+      });
+    }
+
     let logMsg = `🎲 ${currentPlayer.nickname}: [${dice}] → ${tile.id}번 [${tile.title}]`;
-    if (passStart) logMsg += ' (출발점 통과!)';
+    if (passStart) logMsg += ' (+200 XP 완주!)';
     room.logs.push(logMsg);
 
     room.lastEvent = {
       player: currentPlayer.nickname,
-      avatarUrl: currentPlayer.avatarUrl,
-      color: currentPlayer.color,
       dice,
       tile,
       passStart
     };
 
-    if (!extraTurn) {
-      advanceTurn(room);
+    // 미니게임 칸인 경우
+    if (tile.minigame === 'CLICKER') {
+      const others = room.players.filter((p) => p.id !== currentPlayer.id);
+      const opponent = others.length > 0 ? others[Math.floor(Math.random() * others.length)] : currentPlayer;
+
+      room.activeMinigame = {
+        type: 'CLICKER',
+        p1: { id: currentPlayer.id, nickname: currentPlayer.nickname, clicks: 0 },
+        p2: { id: opponent.id, nickname: opponent.nickname, clicks: 0 },
+        endsAt: Date.now() + 5500
+      };
+
+      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+
+      // 5.5초 후 연타 대결 자동 종료 및 XP 정산
+      setTimeout(() => {
+        if (!room.activeMinigame || room.activeMinigame.type !== 'CLICKER') return;
+        const mg = room.activeMinigame;
+        const p1 = room.players.find((p) => p.id === mg.p1.id);
+        const p2 = room.players.find((p) => p.id === mg.p2.id);
+
+        if (p1 && p2 && p1.id !== p2.id) {
+          if (mg.p1.clicks >= mg.p2.clicks) {
+            const steal = Math.min(200, p2.xp);
+            p1.xp += steal;
+            p2.xp -= steal;
+            p2.drinks += 1;
+            room.logs.push(`⚡ 연타 승리: ${p1.nickname}(${mg.p1.clicks}회) vs ${p2.nickname}(${mg.p2.clicks}회) → +${steal} XP!`);
+          } else {
+            const steal = Math.min(200, p1.xp);
+            p2.xp += steal;
+            p1.xp -= steal;
+            p1.drinks += 1;
+            room.logs.push(`⚡ 연타 승리: ${p2.nickname}(${mg.p2.clicks}회) vs ${p1.nickname}(${mg.p1.clicks}회) → +${steal} XP!`);
+          }
+        } else if (p1) {
+          p1.xp += 100;
+          room.logs.push(`⚡ 혼자 연타 연습 완료! (+100 XP)`);
+        }
+
+        room.activeMinigame = null;
+        advanceTurn(room);
+        io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
+      }, 5500);
+      return;
     }
+
+    if (tile.minigame === 'MEMORY') {
+      const sequence = Array.from({ length: 4 }, () => Math.floor(Math.random() * 4));
+      room.activeMinigame = {
+        type: 'MEMORY',
+        playerId: currentPlayer.id,
+        nickname: currentPlayer.nickname,
+        sequence
+      };
+      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+      return;
+    }
+
+    if (tile.minigame === 'REACTION' || tile.minigame === 'ODDEVEN' || tile.minigame === 'TIMING') {
+      room.activeMinigame = {
+        type: tile.minigame,
+        playerId: currentPlayer.id,
+        nickname: currentPlayer.nickname
+      };
+      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+      return;
+    }
+
+    if (tile.minigame === 'VOTE') {
+      room.activeMinigame = {
+        type: 'VOTE',
+        votes: {} // voterId -> targetId
+      };
+      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+      return;
+    }
+
+    // 특수 칸 처리
+    let extraTurn = false;
+    if (tile.special === 'EXTRA_TURN') extraTurn = true;
+    else if (tile.special === 'REVERSE') room.direction *= -1;
+    else if (tile.special === 'ISLAND') currentPlayer.skipTurn = 1;
+
+    if (!extraTurn) advanceTurn(room);
 
     io.to(room.code).emit('diceRolled', {
       dice,
       room: sanitizeRoomState(room)
     });
+  });
+
+  // 연타 대결 클릭 수신
+  socket.on('minigameClick', () => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'CLICKER') return;
+    const mg = room.activeMinigame;
+    if (mg.p1.id === socket.id) mg.p1.clicks += 1;
+    else if (mg.p2.id === socket.id) mg.p2.clicks += 1;
+    io.to(room.code).emit('minigameUpdate', mg);
+  });
+
+  // 기억력 게임 결과 수신
+  socket.on('memoryResult', ({ success }) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'MEMORY') return;
+    if (room.activeMinigame.playerId !== socket.id) return;
+
+    const player = room.players.find((p) => p.id === socket.id);
+    if (player) {
+      if (success) {
+        player.xp += 250;
+        room.logs.push(`🧠 ${player.nickname}님 기억력 게임 성공! (+250 XP)`);
+      } else {
+        player.xp = Math.max(0, player.xp - 150);
+        player.drinks += 1;
+        room.logs.push(`🧠 ${player.nickname}님 기억력 게임 실패! (-150 XP, +1잔)`);
+      }
+    }
+
+    room.activeMinigame = null;
+    advanceTurn(room);
+    io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
+  });
+
+  // 범용 미니게임(순발력/홀짝/타이밍) 결과 수신
+  socket.on('minigameResult', ({ type, success, detail }) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== type) return;
+    if (room.activeMinigame.playerId !== socket.id) return;
+
+    const player = room.players.find((p) => p.id === socket.id);
+    if (player) {
+      if (success) {
+        const bonus = type === 'TIMING' ? 250 : type === 'REACTION' ? 200 : 150;
+        player.xp += bonus;
+        room.logs.push(`🎉 ${player.nickname}님 ${detail || '미니게임'} 성공! (+${bonus} XP)`);
+      } else {
+        player.xp = Math.max(0, player.xp - 100);
+        player.drinks += 1;
+        room.logs.push(`🍺 ${player.nickname}님 ${detail || '미니게임'} 실패! (-100 XP, +1잔)`);
+      }
+    }
+
+    room.activeMinigame = null;
+    advanceTurn(room);
+    io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
+  });
+
+  // 마녀사냥(전원 지목 투표) 수신
+  socket.on('votePlayer', ({ targetId }) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'VOTE') return;
+    const mg = room.activeMinigame;
+    if (mg.votes[socket.id]) return; // 중복 투표 방지
+
+    mg.votes[socket.id] = targetId;
+
+    // 전원 투표 완료 시 정산
+    if (Object.keys(mg.votes).length >= room.players.length) {
+      const counts = {};
+      Object.values(mg.votes).forEach((tid) => {
+        counts[tid] = (counts[tid] || 0) + 1;
+      });
+      const maxVotes = Math.max(...Object.values(counts));
+      const losers = room.players.filter((p) => (counts[p.id] || 0) === maxVotes);
+
+      losers.forEach((p) => {
+        p.drinks += 1;
+        p.xp = Math.max(0, p.xp - 150);
+      });
+
+      const names = losers.map((p) => p.nickname).join(', ');
+      room.logs.push(`👉 마녀사냥 결과: ${names}님이 최다 지목(${maxVotes}표)! (+1잔, -150 XP)`);
+      room.activeMinigame = null;
+      advanceTurn(room);
+    }
+
+    io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
+  });
+  socket.on('endGame', () => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostId !== socket.id) return;
+
+    const rankings = [...room.players]
+      .sort((a, b) => b.xp - a.xp)
+      .slice(0, 3)
+      .map((p, idx) => ({
+        rank: idx + 1,
+        nickname: p.nickname,
+        avatarUrl: p.avatarUrl,
+        xp: p.xp,
+        drinks: p.drinks
+      }));
+
+    room.status = 'waiting';
+    room.activeMinigame = null;
+    room.logs.push('🏆 게임 종료! 최종 순위가 발표되었습니다.');
+    io.to(room.code).emit('gameEnded', { rankings, room: sanitizeRoomState(room) });
   });
 
   socket.on('resetGame', () => {
@@ -351,8 +554,11 @@ io.on('connection', (socket) => {
     room.currentTurnIndex = 0;
     room.direction = 1;
     room.lastEvent = null;
+    room.activeMinigame = null;
     room.players.forEach((p) => {
       p.position = 0;
+      p.xp = INITIAL_XP;
+      p.drinks = 0;
       p.skipTurn = 0;
     });
     room.logs.push('🔄 방장이 게임을 초기화했습니다.');
