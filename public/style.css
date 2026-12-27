@@ -296,19 +296,55 @@ input:focus {
 .tokens-container {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: 4px;
   justify-content: center;
-  min-height: 14px;
+  min-height: 28px;
+  width: 100%;
+}
+
+.token-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
 }
 
 .token {
-  width: 18px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  border: 2px solid currentColor;
-  box-shadow: 0 0 6px currentColor;
+  border: 2.5px solid currentColor;
+  box-shadow: 0 0 8px currentColor;
   object-fit: cover;
   background: #000;
+  transition: transform 0.2s;
+}
+
+.token-wrap.active-token .token {
+  transform: scale(1.18);
+  animation: pulseToken 1s infinite alternate;
+}
+
+.token-name {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.75);
+  padding: 0 3px;
+  border-radius: 4px;
+  max-width: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes pulseToken {
+  from {
+    box-shadow: 0 0 6px currentColor;
+  }
+  to {
+    box-shadow: 0 0 16px #fff, 0 0 20px currentColor;
+  }
 }
 
 /* 보드 중앙 */

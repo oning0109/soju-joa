@@ -81,12 +81,37 @@ function connectSocket() {
   });
 
   socket.on('diceRolled', ({ dice, room }) => {
+    playDiceSound();
     const diceFaces = ['🎲', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
     diceBox.classList.add('rolling');
     diceBox.textContent = diceFaces[dice] || '🎲';
     setTimeout(() => diceBox.classList.remove('rolling'), 300);
     updateUI(room);
   });
+}
+
+// Web Audio API로 주사위 굴리는 효과음 생성 (외부 파일 불필요)
+function playDiceSound() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [320, 440, 380, 520, 660];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.05);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.05 + 0.07);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.05);
+      osc.stop(ctx.currentTime + i * 0.05 + 0.07);
+    });
+  } catch (e) {
+    // 브라우저 오디오 정책으로 차단된 경우 무시
+  }
 }
 
 logoutBtn.addEventListener('click', async () => {
@@ -185,16 +210,27 @@ function updateUI(room) {
   document.querySelectorAll('.tokens-container').forEach((c) => (c.innerHTML = ''));
   document.querySelectorAll('.tile').forEach((t) => t.classList.remove('highlight'));
 
-  room.players.forEach((p) => {
+  room.players.forEach((p, idx) => {
     const container = document.getElementById(`tokens-${p.position}`);
     if (container) {
+      const wrap = document.createElement('div');
+      const isTurn = isPlaying && idx === room.currentTurnIndex;
+      wrap.className = `token-wrap ${isTurn ? 'active-token' : ''}`;
+
       const token = document.createElement('img');
       token.className = 'token';
       token.src = p.avatarUrl;
       token.alt = p.nickname;
       token.style.color = p.color;
       token.title = p.nickname;
-      container.appendChild(token);
+
+      const nameLabel = document.createElement('span');
+      nameLabel.className = 'token-name';
+      nameLabel.textContent = p.nickname;
+
+      wrap.appendChild(token);
+      wrap.appendChild(nameLabel);
+      container.appendChild(wrap);
     }
   });
 
