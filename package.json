@@ -1,0 +1,13 @@
+{
+  "name": "jurumarble-multiplayer",
+  "version": "1.0.0",
+  "description": "디스코드용 최대 8인 실시간 멀티플레이어 주루마블 웹 게임",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}

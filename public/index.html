@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>주루마블 - 디스코드 멀티플레이어</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 로비 화면 -->
+  <div id="lobby-screen" class="screen active">
+    <div class="lobby-card">
+      <h1 class="neon-title">주루마블</h1>
+      <p class="subtitle">디스코드 친구들과 함께하는 최대 8인 실시간 보드게임</p>
+
+      <!-- 디스코드 로그인 전 -->
+      <div id="discord-login-box" class="login-box">
+        <p class="login-desc">디스코드 계정이 있는 사용자만 참여할 수 있습니다.</p>
+        <a href="/auth/discord" class="btn btn-discord">디스코드로 로그인</a>
+      </div>
+
+      <!-- 디스코드 로그인 후 -->
+      <div id="lobby-menu" class="lobby-actions hidden">
+        <div class="user-profile-bar">
+          <div class="user-info">
+            <img id="my-avatar" class="avatar-sm" src="" alt="프로필" />
+            <span id="my-nickname" class="my-nickname"></span>
+          </div>
+          <button id="logout-btn" class="btn btn-outline">로그아웃</button>
+        </div>
+
+        <button id="create-room-btn" class="btn btn-pink">방 만들기</button>
+        <div class="divider">또는</div>
+        <div class="join-row">
+          <input type="text" id="room-code-input" placeholder="방 코드 (예: A1B2C)" maxlength="6" />
+          <button id="join-room-btn" class="btn btn-cyan">입장하기</button>
+        </div>
+      </div>
+
+      <p id="lobby-error" class="error-msg"></p>
+    </div>
+  </div>
+
+  <!-- 게임 화면 -->
+  <div id="game-screen" class="screen">
+    <div class="game-layout">
+      <!-- 보드판 -->
+      <div class="board-wrapper">
+        <div id="board-grid" class="board-grid">
+          <!-- 중앙 컨트롤 영역 -->
+          <div class="board-center">
+            <div class="center-header">
+              <span class="room-badge">방 코드: <strong id="display-room-code"></strong></span>
+              <span id="direction-badge" class="direction-badge">➡️ 시계방향</span>
+            </div>
+
+            <h2 class="neon-title small">주루마블</h2>
+
+            <div id="turn-info" class="turn-info">대기 중...</div>
+
+            <div id="dice-box" class="dice-box">🎲</div>
+
+            <div id="mission-card" class="mission-card hidden">
+              <div id="mission-title" class="mission-title"></div>
+              <div id="mission-desc" class="mission-desc"></div>
+            </div>
+
+            <div class="center-controls">
+              <button id="start-game-btn" class="btn btn-pink hidden">게임 시작</button>
+              <button id="roll-dice-btn" class="btn btn-yellow hidden">🎲 주사위 굴리기</button>
+              <button id="reset-game-btn" class="btn btn-outline hidden">초기화</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 사이드바 (참가자 + 로그) -->
+      <aside class="sidebar">
+        <div class="panel">
+          <h3>참가자 (<span id="player-count">0</span>/8)</h3>
+          <ul id="player-list" class="player-list"></ul>
+        </div>
+        <div class="panel logs-panel">
+          <h3>진행 로그</h3>
+          <ul id="log-list" class="log-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

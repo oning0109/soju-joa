@@ -1,0 +1,240 @@
+let socket = null;
+
+// 1~20번 칸의 6x6 그리드 (row, col) 좌표
+const TILE_COORDS = [
+  [6, 1], [5, 1], [4, 1], [3, 1], [2, 1], // 1~5
+  [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], // 6~10
+  [1, 6], [2, 6], [3, 6], [4, 6], [5, 6], // 11~15
+  [6, 6], [6, 5], [6, 4], [6, 3], [6, 2]  // 16~20
+];
+
+let boardData = [];
+let currentRoom = null;
+let myUser = null;
+
+// DOM 요소
+const lobbyScreen = document.getElementById('lobby-screen');
+const gameScreen = document.getElementById('game-screen');
+const discordLoginBox = document.getElementById('discord-login-box');
+const lobbyMenu = document.getElementById('lobby-menu');
+const myAvatar = document.getElementById('my-avatar');
+const myNickname = document.getElementById('my-nickname');
+const logoutBtn = document.getElementById('logout-btn');
+
+const roomCodeInput = document.getElementById('room-code-input');
+const createRoomBtn = document.getElementById('create-room-btn');
+const joinRoomBtn = document.getElementById('join-room-btn');
+const lobbyError = document.getElementById('lobby-error');
+
+const boardGrid = document.getElementById('board-grid');
+const displayRoomCode = document.getElementById('display-room-code');
+const directionBadge = document.getElementById('direction-badge');
+const turnInfo = document.getElementById('turn-info');
+const diceBox = document.getElementById('dice-box');
+const missionCard = document.getElementById('mission-card');
+const missionTitle = document.getElementById('mission-title');
+const missionDesc = document.getElementById('mission-desc');
+
+const startGameBtn = document.getElementById('start-game-btn');
+const rollDiceBtn = document.getElementById('roll-dice-btn');
+const resetGameBtn = document.getElementById('reset-game-btn');
+
+const playerCount = document.getElementById('player-count');
+const playerList = document.getElementById('player-list');
+const logList = document.getElementById('log-list');
+
+// 초기 로그인 상태 확인
+async function initAuth() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('auth_error')) {
+    lobbyError.textContent = '디스코드 로그인에 실패했습니다. 다시 시도해주세요.';
+  }
+
+  try {
+    const res = await fetch('/api/me');
+    if (!res.ok) return;
+    const data = await res.json();
+    myUser = data.user;
+
+    myAvatar.src = myUser.avatarUrl;
+    myNickname.textContent = myUser.nickname;
+    discordLoginBox.classList.add('hidden');
+    lobbyMenu.classList.remove('hidden');
+
+    connectSocket();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function connectSocket() {
+  socket = io();
+
+  socket.on('connect_error', (err) => {
+    if (err.message === 'UNAUTHORIZED') {
+      lobbyError.textContent = '로그인이 만료되었습니다. 다시 로그인해주세요.';
+    }
+  });
+
+  socket.on('roomUpdated', (room) => {
+    updateUI(room);
+  });
+
+  socket.on('diceRolled', ({ dice, room }) => {
+    const diceFaces = ['🎲', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+    diceBox.classList.add('rolling');
+    diceBox.textContent = diceFaces[dice] || '🎲';
+    setTimeout(() => diceBox.classList.remove('rolling'), 300);
+    updateUI(room);
+  });
+}
+
+logoutBtn.addEventListener('click', async () => {
+  await fetch('/auth/logout', { method: 'POST' });
+  window.location.reload();
+});
+
+createRoomBtn.addEventListener('click', () => {
+  if (!socket) return;
+  lobbyError.textContent = '';
+  socket.emit('createRoom', {}, (res) => {
+    if (res.error) {
+      lobbyError.textContent = res.error;
+      return;
+    }
+    enterGame(res.room, res.board);
+  });
+});
+
+joinRoomBtn.addEventListener('click', () => {
+  if (!socket) return;
+  lobbyError.textContent = '';
+  socket.emit('joinRoom', { roomCode: roomCodeInput.value }, (res) => {
+    if (res.error) {
+      lobbyError.textContent = res.error;
+      return;
+    }
+    enterGame(res.room, res.board);
+  });
+});
+
+startGameBtn.addEventListener('click', () => socket && socket.emit('startGame'));
+rollDiceBtn.addEventListener('click', () => {
+  if (!socket) return;
+  rollDiceBtn.disabled = true;
+  socket.emit('rollDice');
+});
+resetGameBtn.addEventListener('click', () => socket && socket.emit('resetGame'));
+
+function enterGame(room, board) {
+  boardData = board;
+  currentRoom = room;
+  lobbyScreen.classList.remove('active');
+  gameScreen.classList.add('active');
+  renderBoard();
+  updateUI(room);
+}
+
+function renderBoard() {
+  document.querySelectorAll('.tile').forEach((el) => el.remove());
+
+  boardData.forEach((tile, idx) => {
+    const [row, col] = TILE_COORDS[idx];
+    const el = document.createElement('div');
+    el.className = `tile ${tile.color}`;
+    el.id = `tile-${idx}`;
+    el.style.gridRow = row;
+    el.style.gridColumn = col;
+
+    el.innerHTML = `
+      <span class="tile-num">${tile.id}</span>
+      <div class="tile-icon">${tile.icon}</div>
+      <div class="tile-title">${tile.title}</div>
+      <div class="tokens-container" id="tokens-${idx}"></div>
+    `;
+    boardGrid.appendChild(el);
+  });
+}
+
+function updateUI(room) {
+  currentRoom = room;
+  const isHost = room.hostId === socket.id;
+  const isPlaying = room.status === 'playing';
+  const currentPlayer = room.players[room.currentTurnIndex];
+  const isMyTurn = isPlaying && currentPlayer && currentPlayer.id === socket.id;
+
+  displayRoomCode.textContent = room.code;
+  directionBadge.textContent = room.direction === 1 ? '➡️ 시계방향' : '⬅️ 반시계방향';
+
+  startGameBtn.classList.toggle('hidden', !(isHost && !isPlaying));
+  rollDiceBtn.classList.toggle('hidden', !isMyTurn);
+  rollDiceBtn.disabled = !isMyTurn;
+  resetGameBtn.classList.toggle('hidden', !(isHost && isPlaying));
+
+  if (!isPlaying) {
+    turnInfo.textContent = isHost
+      ? '친구가 다 모이면 [게임 시작]을 누르세요!'
+      : '방장이 게임을 시작하기를 기다리는 중...';
+  } else if (currentPlayer) {
+    turnInfo.textContent = isMyTurn
+      ? '🔥 내 차례입니다! 주사위를 굴리세요!'
+      : `🎯 ${currentPlayer.nickname}님이 주사위를 굴릴 차례`;
+  }
+
+  // 말(토큰)에 디스코드 프로필 사진 표시
+  document.querySelectorAll('.tokens-container').forEach((c) => (c.innerHTML = ''));
+  document.querySelectorAll('.tile').forEach((t) => t.classList.remove('highlight'));
+
+  room.players.forEach((p) => {
+    const container = document.getElementById(`tokens-${p.position}`);
+    if (container) {
+      const token = document.createElement('img');
+      token.className = 'token';
+      token.src = p.avatarUrl;
+      token.alt = p.nickname;
+      token.style.color = p.color;
+      token.title = p.nickname;
+      container.appendChild(token);
+    }
+  });
+
+  if (room.lastEvent && room.lastEvent.tile) {
+    const { player, tile, message } = room.lastEvent;
+    missionCard.classList.remove('hidden');
+    missionTitle.textContent = `${tile.icon} ${tile.id}번 ${tile.title} (${player})`;
+    missionDesc.textContent = message || tile.desc;
+    const tileEl = document.getElementById(`tile-${tile.id - 1}`);
+    if (tileEl) tileEl.classList.add('highlight');
+  } else {
+    missionCard.classList.add('hidden');
+  }
+
+  playerCount.textContent = room.players.length;
+  playerList.innerHTML = '';
+  room.players.forEach((p, idx) => {
+    const li = document.createElement('li');
+    const activeTurn = isPlaying && idx === room.currentTurnIndex;
+    li.className = `player-item ${activeTurn ? 'active-turn' : ''}`;
+
+    const hostTag = p.id === room.hostId ? '👑 ' : '';
+    const islandTag = p.skipTurn > 0 ? ' 🏝️' : '';
+
+    li.innerHTML = `
+      <div class="player-left">
+        <img src="${p.avatarUrl}" alt="${p.nickname}" class="avatar-sm" style="width:24px;height:24px;border-color:${p.color}" />
+        <span>${hostTag}${p.nickname}${islandTag}</span>
+      </div>
+      <span>${p.position + 1}번 칸</span>
+    `;
+    playerList.appendChild(li);
+  });
+
+  logList.innerHTML = '';
+  [...room.logs].reverse().forEach((msg) => {
+    const li = document.createElement('li');
+    li.textContent = msg;
+    logList.appendChild(li);
+  });
+}
+
+initAuth();
