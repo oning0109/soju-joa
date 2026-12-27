@@ -345,50 +345,27 @@ io.on('connection', (socket) => {
       passStart
     };
 
-    // 미니게임 칸인 경우
+    // 미니게임 칸인 경우 (모든 미니게임은 'ready' 단계부터 시작)
     if (tile.minigame === 'CLICKER') {
       const others = room.players.filter((p) => p.id !== currentPlayer.id);
       const opponent = others.length > 0 ? others[Math.floor(Math.random() * others.length)] : currentPlayer;
+      const participants = opponent.id !== currentPlayer.id
+        ? [
+            { id: currentPlayer.id, nickname: currentPlayer.nickname },
+            { id: opponent.id, nickname: opponent.nickname }
+          ]
+        : [{ id: currentPlayer.id, nickname: currentPlayer.nickname }];
 
       room.activeMinigame = {
         type: 'CLICKER',
+        phase: 'ready',
+        participants,
+        readyIds: [],
         p1: { id: currentPlayer.id, nickname: currentPlayer.nickname, clicks: 0 },
-        p2: { id: opponent.id, nickname: opponent.nickname, clicks: 0 },
-        endsAt: Date.now() + 5500
+        p2: { id: opponent.id, nickname: opponent.nickname, clicks: 0 }
       };
 
       io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
-
-      // 5.5초 후 연타 대결 자동 종료 및 XP 정산
-      setTimeout(() => {
-        if (!room.activeMinigame || room.activeMinigame.type !== 'CLICKER') return;
-        const mg = room.activeMinigame;
-        const p1 = room.players.find((p) => p.id === mg.p1.id);
-        const p2 = room.players.find((p) => p.id === mg.p2.id);
-
-        if (p1 && p2 && p1.id !== p2.id) {
-          if (mg.p1.clicks >= mg.p2.clicks) {
-            const steal = Math.min(200, p2.xp);
-            p1.xp += steal;
-            p2.xp -= steal;
-            p2.drinks += 1;
-            room.logs.push(`⚡ 연타 승리: ${p1.nickname}(${mg.p1.clicks}회) vs ${p2.nickname}(${mg.p2.clicks}회) → +${steal} XP!`);
-          } else {
-            const steal = Math.min(200, p1.xp);
-            p2.xp += steal;
-            p1.xp -= steal;
-            p1.drinks += 1;
-            room.logs.push(`⚡ 연타 승리: ${p2.nickname}(${mg.p2.clicks}회) vs ${p1.nickname}(${mg.p1.clicks}회) → +${steal} XP!`);
-          }
-        } else if (p1) {
-          p1.xp += 100;
-          room.logs.push(`⚡ 혼자 연타 연습 완료! (+100 XP)`);
-        }
-
-        room.activeMinigame = null;
-        advanceTurn(room);
-        io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
-      }, 5500);
       return;
     }
 
@@ -396,6 +373,9 @@ io.on('connection', (socket) => {
       const sequence = Array.from({ length: 4 }, () => Math.floor(Math.random() * 4));
       room.activeMinigame = {
         type: 'MEMORY',
+        phase: 'ready',
+        participants: [{ id: currentPlayer.id, nickname: currentPlayer.nickname }],
+        readyIds: [],
         playerId: currentPlayer.id,
         nickname: currentPlayer.nickname,
         sequence
@@ -407,6 +387,9 @@ io.on('connection', (socket) => {
     if (tile.minigame === 'REACTION' || tile.minigame === 'ODDEVEN' || tile.minigame === 'TIMING') {
       room.activeMinigame = {
         type: tile.minigame,
+        phase: 'ready',
+        participants: [{ id: currentPlayer.id, nickname: currentPlayer.nickname }],
+        readyIds: [],
         playerId: currentPlayer.id,
         nickname: currentPlayer.nickname
       };
@@ -417,7 +400,10 @@ io.on('connection', (socket) => {
     if (tile.minigame === 'VOTE') {
       room.activeMinigame = {
         type: 'VOTE',
-        votes: {} // voterId -> targetId
+        phase: 'ready',
+        participants: room.players.map((p) => ({ id: p.id, nickname: p.nickname })),
+        readyIds: [],
+        votes: {}
       };
       io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
       return;
@@ -437,10 +423,64 @@ io.on('connection', (socket) => {
     });
   });
 
+  // 미니게임 준비 완료 수신
+  socket.on('readyMinigame', () => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !room.activeMinigame || room.activeMinigame.phase !== 'ready') return;
+    const mg = room.activeMinigame;
+
+    const isParticipant = mg.participants.some((p) => p.id === socket.id);
+    if (!isParticipant) return;
+
+    if (!mg.readyIds.includes(socket.id)) {
+      mg.readyIds.push(socket.id);
+    }
+
+    // 모든 참여자가 준비 완료되면 게임 시작
+    const allReady = mg.participants.every((p) => mg.readyIds.includes(p.id));
+    if (allReady) {
+      mg.phase = 'playing';
+
+      if (mg.type === 'CLICKER') {
+        mg.endsAt = Date.now() + 5500;
+        setTimeout(() => {
+          if (!room.activeMinigame || room.activeMinigame !== mg) return;
+          const p1 = room.players.find((p) => p.id === mg.p1.id);
+          const p2 = room.players.find((p) => p.id === mg.p2.id);
+
+          if (p1 && p2 && p1.id !== p2.id) {
+            if (mg.p1.clicks >= mg.p2.clicks) {
+              const steal = Math.min(200, p2.xp);
+              p1.xp += steal;
+              p2.xp -= steal;
+              p2.drinks += 1;
+              room.logs.push(`⚡ 연타 승리: ${p1.nickname}(${mg.p1.clicks}회) vs ${p2.nickname}(${mg.p2.clicks}회) → +${steal} XP!`);
+            } else {
+              const steal = Math.min(200, p1.xp);
+              p2.xp += steal;
+              p1.xp -= steal;
+              p1.drinks += 1;
+              room.logs.push(`⚡ 연타 승리: ${p2.nickname}(${mg.p2.clicks}회) vs ${p1.nickname}(${mg.p1.clicks}회) → +${steal} XP!`);
+            }
+          } else if (p1) {
+            p1.xp += 100;
+            room.logs.push(`⚡ 혼자 연타 연습 완료! (+100 XP)`);
+          }
+
+          room.activeMinigame = null;
+          advanceTurn(room);
+          io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
+        }, 5500);
+      }
+    }
+
+    io.to(room.code).emit('roomUpdated', sanitizeRoomState(room));
+  });
+
   // 연타 대결 클릭 수신
   socket.on('minigameClick', () => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'CLICKER') return;
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'CLICKER' || room.activeMinigame.phase !== 'playing') return;
     const mg = room.activeMinigame;
     if (mg.p1.id === socket.id) mg.p1.clicks += 1;
     else if (mg.p2.id === socket.id) mg.p2.clicks += 1;
@@ -450,7 +490,7 @@ io.on('connection', (socket) => {
   // 기억력 게임 결과 수신
   socket.on('memoryResult', ({ success }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'MEMORY') return;
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'MEMORY' || room.activeMinigame.phase !== 'playing') return;
     if (room.activeMinigame.playerId !== socket.id) return;
 
     const player = room.players.find((p) => p.id === socket.id);
@@ -473,7 +513,7 @@ io.on('connection', (socket) => {
   // 범용 미니게임(순발력/홀짝/타이밍) 결과 수신
   socket.on('minigameResult', ({ type, success, detail }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || !room.activeMinigame || room.activeMinigame.type !== type) return;
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== type || room.activeMinigame.phase !== 'playing') return;
     if (room.activeMinigame.playerId !== socket.id) return;
 
     const player = room.players.find((p) => p.id === socket.id);
@@ -497,7 +537,7 @@ io.on('connection', (socket) => {
   // 마녀사냥(전원 지목 투표) 수신
   socket.on('votePlayer', ({ targetId }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'VOTE') return;
+    if (!room || !room.activeMinigame || room.activeMinigame.type !== 'VOTE' || room.activeMinigame.phase !== 'playing') return;
     const mg = room.activeMinigame;
     if (mg.votes[socket.id]) return; // 중복 투표 방지
 
@@ -585,6 +625,16 @@ io.on('connection', (socket) => {
     if (room.hostId === socket.id) {
       room.hostId = room.players[0].id;
       room.logs.push(`👑 ${room.players[0].nickname}님이 새로운 방장이 되었습니다.`);
+    }
+
+    // 미니게임 참여자가 퇴장한 경우 안전하게 정리
+    if (room.activeMinigame) {
+      const mg = room.activeMinigame;
+      const wasInvolved = mg.participants?.some((p) => p.id === socket.id);
+      if (wasInvolved) {
+        room.activeMinigame = null;
+        room.logs.push(`⚠️ ${removed.nickname}님의 퇴장으로 진행 중인 미니게임이 취소되었습니다.`);
+      }
     }
 
     if (room.currentTurnIndex >= room.players.length) {

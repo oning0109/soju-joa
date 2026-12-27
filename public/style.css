@@ -118,15 +118,20 @@ input:focus {
 
 .btn {
   border: none;
-  border-radius: 10px;
-  padding: 12px 18px;
-  font-size: 1rem;
+  border-radius: 12px;
+  padding: 12px 20px;
+  font-size: 0.98rem;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 0.1s, box-shadow 0.2s, opacity 0.2s;
+  transition: transform 0.14s ease, box-shadow 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
 }
 
-.btn:active {
+.btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+}
+
+.btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 
@@ -285,11 +290,14 @@ input:focus {
 
 .tile-num {
   position: absolute;
-  top: 4px;
+  top: 5px;
   left: 6px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #94a3b8;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 5px;
+  border-radius: 6px;
 }
 
 .tile-icon {
@@ -664,6 +672,47 @@ input:focus {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.log-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.log-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 243, 255, 0.35);
+  border-radius: 4px;
+}
+
+.mg-ready-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.ready-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.ready-chip {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid #475569;
+  color: #cbd5e1;
+}
+
+.ready-chip.done {
+  background: rgba(57, 255, 20, 0.16);
+  border-color: #39ff14;
+  color: #39ff14;
+  box-shadow: 0 0 10px rgba(57, 255, 20, 0.25);
 }
 
 .ranking-item {

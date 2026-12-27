@@ -46,6 +46,10 @@ const closeRankingBtn = document.getElementById('close-ranking-btn');
 
 const minigameBox = document.getElementById('minigame-box');
 const mgTitle = document.getElementById('mg-title');
+const mgReadyBox = document.getElementById('mg-ready-box');
+const mgReadyDesc = document.getElementById('mg-ready-desc');
+const mgReadyList = document.getElementById('mg-ready-list');
+const mgReadyBtn = document.getElementById('mg-ready-btn');
 const mgClicker = document.getElementById('mg-clicker');
 const mgP1Score = document.getElementById('mg-p1-score');
 const mgP2Score = document.getElementById('mg-p2-score');
@@ -222,6 +226,7 @@ rollDiceBtn.addEventListener('click', () => {
 resetGameBtn.addEventListener('click', () => socket && socket.emit('resetGame'));
 endGameBtn.addEventListener('click', () => socket && socket.emit('endGame'));
 closeRankingBtn.addEventListener('click', () => rankingModal.classList.add('hidden'));
+mgReadyBtn.addEventListener('click', () => socket && socket.emit('readyMinigame'));
 mgClickBtn.addEventListener('click', () => socket && socket.emit('minigameClick'));
 
 mgReactionBtn.addEventListener('click', () => {
@@ -397,7 +402,9 @@ function updateUI(room) {
   if (room.activeMinigame) {
     const mg = room.activeMinigame;
     minigameBox.classList.remove('hidden');
+    missionCard.classList.add('hidden');
     rollDiceBtn.classList.add('hidden');
+    mgReadyBox.classList.add('hidden');
     mgClicker.classList.add('hidden');
     mgMemory.classList.add('hidden');
     mgReaction.classList.add('hidden');
@@ -405,8 +412,42 @@ function updateUI(room) {
     mgTiming.classList.add('hidden');
     mgVote.classList.add('hidden');
 
-    if (mg.type === 'CLICKER') {
-      mgTitle.textContent = '⚡ 5초 연타 대결! (승자 +200 XP 뺏기)';
+    const titleMap = {
+      CLICKER: `⚡ 연타 대결 (${mg.p1?.nickname} vs ${mg.p2?.nickname})`,
+      MEMORY: `🧠 ${mg.nickname}님의 기억력 테스트`,
+      REACTION: `🎯 ${mg.nickname}님의 순발력 게임`,
+      ODDEVEN: `🎲 ${mg.nickname}님의 홀짝 맞히기`,
+      TIMING: `⏱️ ${mg.nickname}님의 타이밍 게임`,
+      VOTE: '👉 마녀사냥! (최다 지목자 1잔 & -150 XP)'
+    };
+    mgTitle.textContent = titleMap[mg.type] || '🎮 미니게임';
+
+    if (mg.phase === 'ready') {
+      mgReadyBox.classList.remove('hidden');
+      const isParticipant = mg.participants?.some((p) => p.id === socket.id);
+      const isMeReady = mg.readyIds?.includes(socket.id);
+
+      mgReadyList.innerHTML = '';
+      (mg.participants || []).forEach((p) => {
+        const done = mg.readyIds?.includes(p.id);
+        const chip = document.createElement('span');
+        chip.className = `ready-chip ${done ? 'done' : ''}`;
+        chip.textContent = `${p.nickname} ${done ? '✅' : '⏳'}`;
+        mgReadyList.appendChild(chip);
+      });
+
+      if (isParticipant) {
+        mgReadyBtn.classList.remove('hidden');
+        mgReadyBtn.disabled = isMeReady;
+        mgReadyBtn.textContent = isMeReady ? '⏳ 상대방 준비 대기 중...' : '✅ 준비 완료!';
+        mgReadyDesc.textContent = isMeReady
+          ? '준비가 완료되었습니다! 잠시만 기다려주세요.'
+          : '준비가 되셨다면 아래 버튼을 눌러주세요!';
+      } else {
+        mgReadyBtn.classList.add('hidden');
+        mgReadyDesc.textContent = '참여자들이 준비 중입니다...';
+      }
+    } else if (mg.type === 'CLICKER') {
       mgClicker.classList.remove('hidden');
       mgP1Score.textContent = `${mg.p1.nickname}: ${mg.p1.clicks}`;
       mgP2Score.textContent = `${mg.p2.nickname}: ${mg.p2.clicks}`;
@@ -414,7 +455,6 @@ function updateUI(room) {
       mgClickBtn.disabled = !isParticipant;
       mgClickBtn.textContent = isParticipant ? '⚡ 광클하세요!' : '👀 구경 중...';
     } else if (mg.type === 'MEMORY') {
-      mgTitle.textContent = `🧠 ${mg.nickname}님의 기억력 테스트!`;
       mgMemory.classList.remove('hidden');
       if (mg.playerId === socket.id && memoryTarget !== mg.sequence) {
         startMemorySequence(mg.sequence);
@@ -423,7 +463,6 @@ function updateUI(room) {
         mgMemoryStatus.textContent = `${mg.nickname}님이 도전 중...`;
       }
     } else if (mg.type === 'REACTION') {
-      mgTitle.textContent = `🎯 ${mg.nickname}님의 순발력 게임!`;
       mgReaction.classList.remove('hidden');
       const isMe = mg.playerId === socket.id;
       mgReactionBtn.disabled = !isMe;
@@ -440,13 +479,11 @@ function updateUI(room) {
         mgReactionBtn.textContent = '도전 중...';
       }
     } else if (mg.type === 'ODDEVEN') {
-      mgTitle.textContent = `🎲 ${mg.nickname}님의 홀짝 맞히기!`;
       mgOddeven.classList.remove('hidden');
       const isMe = mg.playerId === socket.id;
       mgOddBtn.disabled = !isMe;
       mgEvenBtn.disabled = !isMe;
     } else if (mg.type === 'TIMING') {
-      mgTitle.textContent = `⏱️ ${mg.nickname}님의 타이밍 게임!`;
       mgTiming.classList.remove('hidden');
       const isMe = mg.playerId === socket.id;
       mgTimingBtn.disabled = !isMe;
@@ -460,7 +497,6 @@ function updateUI(room) {
         }, 20);
       }
     } else if (mg.type === 'VOTE') {
-      mgTitle.textContent = '👉 마녀사냥! (최다 지목자 1잔 & -150 XP)';
       mgVote.classList.remove('hidden');
       const alreadyVoted = Boolean(mg.votes[socket.id]);
       const votedCount = Object.keys(mg.votes).length;
