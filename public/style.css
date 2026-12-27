@@ -18,7 +18,7 @@ body {
 .screen {
   display: none;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1440px;
 }
 
 .screen.active {
@@ -225,7 +225,7 @@ input:focus {
 .board-wrapper {
   flex: 1;
   min-width: 340px;
-  max-width: 740px;
+  max-width: 920px;
 }
 
 .board-grid {
@@ -282,12 +282,12 @@ input:focus {
 }
 
 .tile-icon {
-  font-size: 1.5rem;
-  margin-top: 10px;
+  font-size: 1.85rem;
+  margin-top: 12px;
 }
 
 .tile-title {
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   font-weight: 700;
   line-height: 1.15;
   word-break: keep-all;
