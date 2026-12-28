@@ -8,17 +8,36 @@ body {
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: #06070d;
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(0, 243, 255, 0.12) 0%, transparent 45%),
-    radial-gradient(circle at 80% 80%, rgba(255, 42, 133, 0.12) 0%, transparent 45%),
-    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+    radial-gradient(circle at 20% 20%, rgba(0, 243, 255, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(255, 42, 133, 0.16) 0%, transparent 45%),
+    linear-gradient(rgba(0, 243, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 42, 133, 0.035) 1px, transparent 1px);
+  background-size: 120% 120%, 120% 120%, 40px 40px, 40px 40px;
+  animation: bgShift 14s ease-in-out infinite alternate;
   color: #f1f5f9;
   min-height: 100vh;
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 16px;
+}
+
+@keyframes bgShift {
+  0% {
+    background-position: 0% 0%, 100% 100%, 0 0, 0 0;
+  }
+  100% {
+    background-position: 20% 15%, 80% 85%, 40px 40px, 40px 40px;
+  }
+}
+
+#neon-bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
 }
 
 .screen {
@@ -36,11 +55,19 @@ body {
   font-size: 3rem;
   font-weight: 900;
   text-align: center;
-  background: linear-gradient(90deg, #00f3ff, #ff2a85);
+  background: linear-gradient(90deg, #00f3ff, #ff2a85, #ffe600, #00f3ff);
+  background-size: 200% auto;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 12px rgba(255, 42, 133, 0.6));
+  filter: drop-shadow(0 0 12px rgba(255, 42, 133, 0.65));
+  animation: neonShimmer 4s linear infinite;
   margin-bottom: 8px;
+}
+
+@keyframes neonShimmer {
+  to {
+    background-position: 200% center;
+  }
 }
 
 .neon-title.small {
@@ -155,7 +182,17 @@ input:focus {
 .btn-yellow {
   background: #ffe600;
   color: #07080f;
-  box-shadow: 0 0 15px rgba(255, 230, 0, 0.5);
+  box-shadow: 0 0 16px rgba(255, 230, 0, 0.6);
+  animation: yellowBtnPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes yellowBtnPulse {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(255, 230, 0, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(255, 230, 0, 0.95), 0 0 42px rgba(255, 42, 133, 0.45);
+  }
 }
 
 .btn-outline {
@@ -235,16 +272,16 @@ input:focus {
 
 .board-wrapper {
   flex: 1;
-  min-width: 600px;
-  max-width: 1100px;
+  min-width: 520px;
+  max-width: 860px;
 }
 
 .board-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   grid-template-rows: repeat(6, 1fr);
-  gap: 10px;
-  height: min(88vh, 860px);
+  gap: 8px;
+  height: min(82vh, 780px);
   width: 100%;
 }
 
@@ -285,7 +322,16 @@ input:focus {
 .tile.highlight {
   transform: scale(1.06);
   z-index: 5;
-  box-shadow: 0 0 22px #fff;
+  animation: highlightPulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes highlightPulse {
+  from {
+    box-shadow: 0 0 16px #fff, 0 0 24px #00f3ff;
+  }
+  to {
+    box-shadow: 0 0 26px #fff, 0 0 38px #ff2a85;
+  }
 }
 
 .tile-num {
@@ -370,10 +416,12 @@ input:focus {
 .board-center {
   grid-row: 2 / 6;
   grid-column: 2 / 6;
-  background: radial-gradient(circle at center, rgba(22, 26, 52, 0.9) 0%, rgba(10, 12, 24, 0.95) 100%);
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at center, rgba(22, 26, 52, 0.92) 0%, rgba(10, 12, 24, 0.96) 100%);
   backdrop-filter: blur(12px);
-  border: 1.5px solid rgba(0, 243, 255, 0.25);
-  box-shadow: inset 0 0 35px rgba(0, 243, 255, 0.08), 0 0 25px rgba(0, 0, 0, 0.5);
+  border: 1.5px solid rgba(0, 243, 255, 0.35);
+  box-shadow: inset 0 0 40px rgba(0, 243, 255, 0.1), 0 0 28px rgba(0, 0, 0, 0.55);
   border-radius: 20px;
   padding: 20px 24px;
   display: flex;
@@ -381,6 +429,49 @@ input:focus {
   align-items: center;
   justify-content: space-between;
   text-align: center;
+  animation: centerBorderGlow 5s ease-in-out infinite alternate;
+}
+
+.board-center::before {
+  content: '';
+  position: absolute;
+  width: 160%;
+  height: 160%;
+  top: -30%;
+  left: -30%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(0, 243, 255, 0.08) 90deg,
+    transparent 180deg,
+    rgba(255, 42, 133, 0.08) 270deg,
+    transparent 360deg
+  );
+  animation: rotateAura 14s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.board-center > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes rotateAura {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes centerBorderGlow {
+  from {
+    border-color: rgba(0, 243, 255, 0.35);
+    box-shadow: inset 0 0 35px rgba(0, 243, 255, 0.1), 0 0 25px rgba(0, 243, 255, 0.15);
+  }
+  to {
+    border-color: rgba(255, 42, 133, 0.45);
+    box-shadow: inset 0 0 45px rgba(255, 42, 133, 0.12), 0 0 30px rgba(255, 42, 133, 0.18);
+  }
 }
 
 .center-header {
@@ -403,14 +494,24 @@ input:focus {
 }
 
 .dice-box {
-  font-size: 3.4rem;
+  font-size: 3.6rem;
   line-height: 1;
-  padding: 10px 18px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 0 18px rgba(255, 230, 0, 0.15);
+  padding: 12px 22px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1.5px solid rgba(255, 230, 0, 0.35);
+  box-shadow: 0 0 22px rgba(255, 230, 0, 0.22);
+  animation: diceFloat 2.8s ease-in-out infinite;
   transition: transform 0.3s;
+}
+
+@keyframes diceFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
 }
 
 .dice-box.rolling {
@@ -464,7 +565,8 @@ input:focus {
 
 /* 사이드바 */
 .sidebar {
-  width: 300px;
+  width: 360px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -496,10 +598,12 @@ input:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 0.9rem;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.96rem;
+  font-weight: 600;
 }
 
 .player-item.active-turn {
@@ -538,20 +642,28 @@ input:focus {
 /* 미니게임 & XP 뱃지 */
 .player-stats {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  font-size: 0.78rem;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
 }
 
 .xp-badge {
   color: #00f3ff;
   font-weight: 800;
+  background: rgba(0, 243, 255, 0.12);
+  border: 1px solid rgba(0, 243, 255, 0.35);
+  padding: 3px 8px;
+  border-radius: 999px;
 }
 
 .drink-badge {
   color: #ffe600;
   font-weight: 700;
+  background: rgba(255, 230, 0, 0.12);
+  border: 1px solid rgba(255, 230, 0, 0.35);
+  padding: 3px 8px;
+  border-radius: 999px;
 }
 
 .minigame-box {
@@ -713,6 +825,23 @@ input:focus {
   border-color: #39ff14;
   color: #39ff14;
   box-shadow: 0 0 10px rgba(57, 255, 20, 0.25);
+}
+
+.host-corner-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  opacity: 0.75;
+}
+
+.host-corner-controls:hover {
+  opacity: 1;
+}
+
+.btn-sm {
+  font-size: 0.78rem;
+  padding: 6px 10px;
 }
 
 .ranking-item {

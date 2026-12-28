@@ -556,3 +556,90 @@ function updateUI(room) {
 }
 
 initAuth();
+initNeonBackground();
+
+function initNeonBackground() {
+  const canvas = document.getElementById('neon-bg');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const colors = ['#00f3ff', '#ff2a85', '#ffe600', '#b026ff'];
+
+  let width = (canvas.width = window.innerWidth);
+  let height = (canvas.height = window.innerHeight);
+
+  window.addEventListener('resize', () => {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  });
+
+  const particles = Array.from({ length: 55 }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    vx: (Math.random() - 0.5) * 0.7,
+    vy: -0.25 - Math.random() * 0.6,
+    size: 1.5 + Math.random() * 3.5,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    alpha: 0.25 + Math.random() * 0.55,
+    ring: Math.random() > 0.75
+  }));
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+
+    // 파티클 간 가까운 선 연결 (사이버 네트워크 느낌)
+    for (let i = 0; i < particles.length; i++) {
+      const p1 = particles[i];
+      for (let j = i + 1; j < particles.length; j++) {
+        const p2 = particles[j];
+        const dx = p1.x - p2.x;
+        const dy = p1.y - p2.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 130) {
+          ctx.beginPath();
+          ctx.strokeStyle = p1.color;
+          ctx.globalAlpha = (1 - dist / 130) * 0.14;
+          ctx.lineWidth = 1;
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 파티클 & 네온 링 그리기
+    particles.forEach((p) => {
+      p.x += p.vx;
+      p.y += p.vy;
+
+      if (p.y < -20) {
+        p.y = height + 20;
+        p.x = Math.random() * width;
+      }
+      if (p.x < -20) p.x = width + 20;
+      if (p.x > width + 20) p.x = -20;
+
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = p.color;
+
+      if (p.ring) {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    requestAnimationFrame(draw);
+  }
+
+  draw();
+}
