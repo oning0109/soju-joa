@@ -325,6 +325,12 @@ input:focus {
   animation: highlightPulse 1.2s ease-in-out infinite alternate;
 }
 
+.tile.step-ping {
+  transform: scale(1.04);
+  box-shadow: 0 0 18px rgba(0, 243, 255, 0.9);
+  border-color: #fff;
+}
+
 @keyframes highlightPulse {
   from {
     box-shadow: 0 0 16px #fff, 0 0 24px #00f3ff;
@@ -478,8 +484,28 @@ input:focus {
   width: 100%;
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   font-size: 0.8rem;
   color: #94a3b8;
+}
+
+.header-left,
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.turn-counter {
+  background: rgba(255, 42, 133, 0.16);
+  border: 1px solid rgba(255, 42, 133, 0.45);
+  color: #ff7eb3;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
 }
 
 .room-badge strong {
@@ -858,6 +884,43 @@ input:focus {
   font-size: 0.74rem;
   padding: 4px 10px;
   border-radius: 999px;
+}
+
+.clicker-timer-bar {
+  width: 240px;
+  height: 8px;
+  background: #1e293b;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 0 auto 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.clicker-timer-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #00f3ff, #ff2a85, #ffe600);
+  transition: width 0.08s linear;
+}
+
+.rank-tag {
+  font-size: 0.78rem;
+  font-weight: 800;
+  min-width: 22px;
+  text-align: center;
+}
+
+@media (max-width: 1050px) {
+  .game-layout {
+    flex-wrap: wrap;
+  }
+  .board-wrapper {
+    min-width: 320px;
+  }
+  .sidebar {
+    width: 100%;
+    max-width: 860px;
+  }
 }
 
 .ranking-item {

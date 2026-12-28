@@ -53,9 +53,15 @@
           <!-- 중앙 컨트롤 영역 -->
           <div class="board-center">
             <div class="center-header">
-              <span class="room-badge">방 코드: <strong id="display-room-code"></strong></span>
-              <button id="bgm-toggle-btn" class="btn btn-outline btn-xs">🔊 BGM ON</button>
-              <span id="direction-badge" class="direction-badge">➡️ 시계방향</span>
+              <div class="header-left">
+                <span class="room-badge">방 코드: <strong id="display-room-code"></strong></span>
+                <button id="copy-room-btn" class="btn btn-outline btn-xs" title="방 코드 복사">📋 복사</button>
+              </div>
+              <div class="header-right">
+                <span id="turn-counter" class="turn-counter">TURN 1</span>
+                <button id="bgm-toggle-btn" class="btn btn-outline btn-xs">🔊 BGM ON</button>
+                <span id="direction-badge" class="direction-badge">➡️ 시계</span>
+              </div>
             </div>
 
             <h2 class="neon-title small">주루마블</h2>
@@ -78,12 +84,15 @@
                 <button id="mg-ready-btn" class="btn btn-cyan">✅ 준비 완료!</button>
               </div>
               <div id="mg-clicker" class="mg-clicker hidden">
+                <div class="clicker-timer-bar">
+                  <div id="clicker-timer-fill" class="clicker-timer-fill"></div>
+                </div>
                 <div class="mg-scores">
                   <span id="mg-p1-score"></span>
                   <span>VS</span>
                   <span id="mg-p2-score"></span>
                 </div>
-                <button id="mg-click-btn" class="btn btn-pink">⚡ 광클하세요!</button>
+                <button id="mg-click-btn" class="btn btn-pink">⚡ 광클하세요! (Space 가능)</button>
               </div>
               <div id="mg-memory" class="mg-memory hidden">
                 <div id="mg-memory-status" class="mg-memory-status">패턴을 기억하세요!</div>

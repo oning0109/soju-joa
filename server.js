@@ -128,7 +128,7 @@ app.post('/auth/logout', (req, res) => {
 // 1~20번 XP + 음주 + 5종 미니게임 보드판
 const BOARD_TILES = [
   { id: 1, title: '출발', desc: '완주 보너스 +200 XP!', icon: '🚩', color: 'cyan', xp: 0 },
-  { id: 2, title: '누구와 건배~', desc: '원하는 사람 1명 지목해서 같이 1잔! (+100 XP)', icon: '🥂', color: 'pink', xp: 100, drinks: 1 },
+  { id: 2, title: '랜덤 건배~', desc: '랜덤으로 뽑힌 참여자 1명과 함께 1잔! (둘 다 +100 XP)', icon: '🥂', color: 'pink', xp: 100, drinks: 1, randomToast: true },
   { id: 3, title: '⚡ 연타 대결', desc: '랜덤 상대와 5초 광클! 승자 +200 XP 뺏기 (패자 +1잔)', icon: '⚡', color: 'yellow', minigame: 'CLICKER' },
   { id: 4, title: '나 빼고 건배~', desc: '나를 제외한 나머지 전원 1잔 마시기!', icon: '🍻', color: 'cyan', othersDrinks: 1, xp: 100 },
   { id: 5, title: '🎯 순발력 게임', desc: '초록불이 켜지면 0.5초 안에 클릭! (성공 +200 XP / 실패 +1잔)', icon: '🎯', color: 'pink', minigame: 'REACTION' },
@@ -139,7 +139,7 @@ const BOARD_TILES = [
   { id: 10, title: '주사위 한 번 더', desc: '보너스! +100 XP & 주사위 한 번 더!', icon: '✨', color: 'yellow', xp: 100, special: 'EXTRA_TURN' },
   { id: 11, title: '원샷 벌칙', desc: '자비란 없다! +2잔 마시고 -100 XP', icon: '🍷', color: 'pink', xp: -100, drinks: 2 },
   { id: 12, title: '⏱️ 타이밍 게임', desc: '게이지를 초록 구간에 멈추기! 성공 +250 XP / 실패 +1잔', icon: '⏱️', color: 'cyan', minigame: 'TIMING' },
-  { id: 13, title: '누구와 건배~', desc: '마음에 드는 친구와 함께 1잔! (+100 XP)', icon: '🥂', color: 'yellow', xp: 100, drinks: 1 },
+  { id: 13, title: '랜덤 건배~', desc: '랜덤으로 뽑힌 참여자 1명과 함께 1잔! (둘 다 +100 XP)', icon: '🥂', color: 'yellow', xp: 100, drinks: 1, randomToast: true },
   { id: 14, title: '👉 마녀사냥', desc: '모두 1명씩 지목! 가장 많이 지목된 사람이 1잔 (-150 XP)', icon: '👉', color: 'pink', minigame: 'VOTE' },
   { id: 15, title: '🧠 기억력 게임', desc: '네온 패턴 기억하기! 성공 +250 XP / 실패 -150 XP & +1잔', icon: '🧠', color: 'cyan', minigame: 'MEMORY' },
   { id: 16, title: '대박 찬스', desc: '잭팟! +300 XP 획득', icon: '🏆', color: 'yellow', xp: 300 },
@@ -174,6 +174,7 @@ function sanitizeRoomState(room) {
     status: room.status,
     players: room.players,
     currentTurnIndex: room.currentTurnIndex,
+    turnCount: room.turnCount || 1,
     direction: room.direction,
     lastEvent: room.lastEvent,
     activeMinigame: room.activeMinigame,
@@ -185,6 +186,7 @@ function advanceTurn(room) {
   const len = room.players.length;
   if (len === 0) return;
   room.currentTurnIndex = (room.currentTurnIndex + room.direction + len) % len;
+  room.turnCount = (room.turnCount || 1) + 1;
 }
 
 io.use((socket, next) => {
@@ -268,6 +270,7 @@ io.on('connection', (socket) => {
 
     room.status = 'playing';
     room.currentTurnIndex = 0;
+    room.turnCount = 1;
     room.direction = 1;
     room.activeMinigame = null;
     room.players.forEach((p) => {
@@ -286,14 +289,14 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== 'playing' || room.activeMinigame) return;
 
-    // 무지성 연타/중복 굴림 방지 (900ms 쿨다운)
+    // 무지성 연타/중복 굴림 방지 (애니메이션 포함 1600ms 쿨다운)
     const now = Date.now();
     if (room.rollLockUntil && now < room.rollLockUntil) return;
 
     const currentPlayer = room.players[room.currentTurnIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id) return;
 
-    room.rollLockUntil = now + 900;
+    room.rollLockUntil = now + 1600;
 
     if (currentPlayer.skipTurn > 0) {
       currentPlayer.skipTurn -= 1;
@@ -340,15 +343,30 @@ io.on('connection', (socket) => {
       });
     }
 
+    let customMessage = null;
+    if (tile.randomToast) {
+      const others = room.players.filter((p) => p.id !== currentPlayer.id);
+      if (others.length > 0) {
+        const partner = others[Math.floor(Math.random() * others.length)];
+        partner.drinks += 1;
+        partner.xp += 100;
+        customMessage = `🥂 ${currentPlayer.nickname}님과 ${partner.nickname}님이 랜덤 당첨 건배! (둘 다 +1잔, +100 XP)`;
+      } else {
+        customMessage = `🥂 혼자서 짠! (+1잔, +100 XP)`;
+      }
+    }
+
     let logMsg = `🎲 ${currentPlayer.nickname}: [${dice}] → ${tile.id}번 [${tile.title}]`;
     if (passStart) logMsg += ' (+200 XP 완주!)';
     room.logs.push(logMsg);
+    if (customMessage) room.logs.push(customMessage);
 
     room.lastEvent = {
       player: currentPlayer.nickname,
       dice,
       tile,
-      passStart
+      passStart,
+      message: customMessage
     };
 
     // 미니게임 칸인 경우 (모든 미니게임은 'ready' 단계부터 시작)
@@ -371,7 +389,13 @@ io.on('connection', (socket) => {
         p2: { id: opponent.id, nickname: opponent.nickname, clicks: 0 }
       };
 
-      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+      io.to(room.code).emit('diceRolled', {
+        dice,
+        moverId: currentPlayer.id,
+        oldPos,
+        newPos,
+        room: sanitizeRoomState(room)
+      });
       return;
     }
 
@@ -386,7 +410,13 @@ io.on('connection', (socket) => {
         nickname: currentPlayer.nickname,
         sequence
       };
-      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+      io.to(room.code).emit('diceRolled', {
+        dice,
+        moverId: currentPlayer.id,
+        oldPos,
+        newPos,
+        room: sanitizeRoomState(room)
+      });
       return;
     }
 
@@ -399,7 +429,13 @@ io.on('connection', (socket) => {
         playerId: currentPlayer.id,
         nickname: currentPlayer.nickname
       };
-      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+      io.to(room.code).emit('diceRolled', {
+        dice,
+        moverId: currentPlayer.id,
+        oldPos,
+        newPos,
+        room: sanitizeRoomState(room)
+      });
       return;
     }
 
@@ -411,7 +447,13 @@ io.on('connection', (socket) => {
         readyIds: [],
         votes: {}
       };
-      io.to(room.code).emit('diceRolled', { dice, room: sanitizeRoomState(room) });
+      io.to(room.code).emit('diceRolled', {
+        dice,
+        moverId: currentPlayer.id,
+        oldPos,
+        newPos,
+        room: sanitizeRoomState(room)
+      });
       return;
     }
 
@@ -425,6 +467,9 @@ io.on('connection', (socket) => {
 
     io.to(room.code).emit('diceRolled', {
       dice,
+      moverId: currentPlayer.id,
+      oldPos,
+      newPos,
       room: sanitizeRoomState(room)
     });
   });

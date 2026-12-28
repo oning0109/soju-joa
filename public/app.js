@@ -28,6 +28,8 @@ const lobbyError = document.getElementById('lobby-error');
 
 const boardGrid = document.getElementById('board-grid');
 const displayRoomCode = document.getElementById('display-room-code');
+const copyRoomBtn = document.getElementById('copy-room-btn');
+const turnCounter = document.getElementById('turn-counter');
 const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
 const directionBadge = document.getElementById('direction-badge');
 const turnInfo = document.getElementById('turn-info');
@@ -52,6 +54,7 @@ const mgReadyDesc = document.getElementById('mg-ready-desc');
 const mgReadyList = document.getElementById('mg-ready-list');
 const mgReadyBtn = document.getElementById('mg-ready-btn');
 const mgClicker = document.getElementById('mg-clicker');
+const clickerTimerFill = document.getElementById('clicker-timer-fill');
 const mgP1Score = document.getElementById('mg-p1-score');
 const mgP2Score = document.getElementById('mg-p2-score');
 const mgClickBtn = document.getElementById('mg-click-btn');
@@ -88,6 +91,8 @@ let audioCtx = null;
 let bgmEnabled = true;
 let bgmTimer = null;
 let bgmStep = 0;
+let clickerTimerInterval = null;
+let lastNotifiedTurnKey = '';
 
 const playerCount = document.getElementById('player-count');
 const playerList = document.getElementById('player-list');
@@ -160,13 +165,13 @@ function connectSocket() {
     }
   });
 
-  socket.on('diceRolled', ({ dice, room }) => {
+  socket.on('diceRolled', ({ dice, moverId, oldPos, newPos, room }) => {
     playDiceSound();
     const diceFaces = ['🎲', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
     isDiceAnimating = true;
     rollDiceBtn.disabled = true;
     diceBox.classList.remove('rolling');
-    void diceBox.offsetWidth; // 애니메이션 리셋
+    void diceBox.offsetWidth;
     diceBox.classList.add('rolling');
 
     let ticks = 0;
@@ -177,11 +182,102 @@ function connectSocket() {
         clearInterval(rollInterval);
         diceBox.textContent = diceFaces[dice] || '🎲';
         diceBox.classList.remove('rolling');
-        isDiceAnimating = false;
-        updateUI(room);
+
+        if (typeof oldPos === 'number' && moverId) {
+          animatePlayerMove(moverId, oldPos, dice, () => {
+            isDiceAnimating = false;
+            updateUI(room);
+          });
+        } else {
+          isDiceAnimating = false;
+          updateUI(room);
+        }
       }
     }, 75);
   });
+}
+
+function animatePlayerMove(moverId, startPos, steps, onComplete) {
+  let currentStep = 0;
+  const moverTokenEl = document.querySelector(`img.token[data-player-id="${moverId}"]`);
+  const moverWrap = moverTokenEl ? moverTokenEl.closest('.token-wrap') : null;
+
+  const stepTimer = setInterval(() => {
+    currentStep += 1;
+    const pos = (startPos + currentStep) % 20;
+    playStepSound(currentStep);
+
+    document.querySelectorAll('.tile.step-ping').forEach((t) => t.classList.remove('step-ping'));
+    const tileEl = document.getElementById(`tile-${pos}`);
+    if (tileEl) tileEl.classList.add('step-ping');
+
+    if (moverWrap) {
+      const targetContainer = document.getElementById(`tokens-${pos}`);
+      if (targetContainer) targetContainer.appendChild(moverWrap);
+    }
+
+    if (currentStep >= steps) {
+      clearInterval(stepTimer);
+      setTimeout(() => {
+        document.querySelectorAll('.tile.step-ping').forEach((t) => t.classList.remove('step-ping'));
+        onComplete();
+      }, 150);
+    }
+  }, 125);
+}
+
+function playStepSound(step) {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(360 + step * 55, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.08);
+  } catch (e) {}
+}
+
+function playTurnSound() {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    [523.25, 659.25].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.1);
+      gain.gain.setValueAtTime(0.09, ctx.currentTime + i * 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.1 + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.1);
+      osc.stop(ctx.currentTime + i * 0.1 + 0.18);
+    });
+  } catch (e) {}
+}
+
+function playPadTone(idx) {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const freqs = [261.63, 329.63, 392.0, 523.25];
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freqs[idx] || 330, ctx.currentTime);
+    gain.gain.setValueAtTime(0.11, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.22);
+  } catch (e) {}
 }
 
 function getAudioCtx() {
@@ -235,6 +331,28 @@ function stopBgm() {
     bgmTimer = null;
   }
 }
+
+copyRoomBtn.addEventListener('click', async () => {
+  if (!currentRoom) return;
+  try {
+    await navigator.clipboard.writeText(currentRoom.code);
+    copyRoomBtn.textContent = '✅ 복사됨!';
+    setTimeout(() => (copyRoomBtn.textContent = '📋 복사'), 1500);
+  } catch (e) {}
+});
+
+roomCodeInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') joinRoomBtn.click();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && currentRoom?.activeMinigame?.type === 'CLICKER' && currentRoom.activeMinigame.phase === 'playing') {
+    if (!mgClickBtn.disabled && !e.repeat) {
+      e.preventDefault();
+      mgClickBtn.click();
+    }
+  }
+});
 
 bgmToggleBtn.addEventListener('click', () => {
   bgmEnabled = !bgmEnabled;
@@ -381,6 +499,7 @@ memPads.forEach((pad) => {
 function flashPad(idx) {
   const pad = document.querySelector(`.mem-pad[data-idx="${idx}"]`);
   if (!pad) return;
+  playPadTone(idx);
   pad.classList.add('lit');
   setTimeout(() => pad.classList.remove('lit'), 320);
 }
@@ -442,7 +561,14 @@ function updateUI(room) {
   const isMyTurn = isPlaying && currentPlayer && currentPlayer.id === socket.id;
 
   displayRoomCode.textContent = room.code;
-  directionBadge.textContent = room.direction === 1 ? '➡️ 시계방향' : '⬅️ 반시계방향';
+  turnCounter.textContent = `TURN ${room.turnCount || 1}`;
+  directionBadge.textContent = room.direction === 1 ? '➡️ 시계' : '⬅️ 반시계';
+
+  const turnKey = `${room.turnCount}-${currentPlayer?.id}`;
+  if (isMyTurn && !room.activeMinigame && lastNotifiedTurnKey !== turnKey) {
+    lastNotifiedTurnKey = turnKey;
+    playTurnSound();
+  }
 
   startGameBtn.classList.toggle('hidden', !(isHost && !isPlaying));
   rollDiceBtn.classList.toggle('hidden', !isMyTurn);
@@ -473,6 +599,7 @@ function updateUI(room) {
 
       const token = document.createElement('img');
       token.className = 'token';
+      token.dataset.playerId = p.id;
       token.src = p.avatarUrl;
       token.alt = p.nickname;
       token.style.color = p.color;
@@ -554,7 +681,19 @@ function updateUI(room) {
       mgP2Score.textContent = `${mg.p2.nickname}: ${mg.p2.clicks}`;
       const isParticipant = mg.p1.id === socket.id || mg.p2.id === socket.id;
       mgClickBtn.disabled = !isParticipant;
-      mgClickBtn.textContent = isParticipant ? '⚡ 광클하세요!' : '👀 구경 중...';
+      mgClickBtn.textContent = isParticipant ? '⚡ 광클하세요! (Space 가능)' : '👀 구경 중...';
+
+      if (!clickerTimerInterval && mg.endsAt) {
+        clickerTimerInterval = setInterval(() => {
+          const remain = Math.max(0, mg.endsAt - Date.now());
+          const pct = Math.min(100, (remain / 5500) * 100);
+          clickerTimerFill.style.width = `${pct}%`;
+          if (remain <= 0) {
+            clearInterval(clickerTimerInterval);
+            clickerTimerInterval = null;
+          }
+        }, 50);
+      }
     } else if (mg.type === 'MEMORY') {
       mgMemory.classList.remove('hidden');
       if (mg.playerId === socket.id && memoryTarget !== mg.sequence) {
@@ -611,7 +750,10 @@ function updateUI(room) {
         btn.className = 'btn btn-outline';
         btn.textContent = p.nickname;
         btn.disabled = alreadyVoted;
-        btn.addEventListener('click', () => socket.emit('votePlayer', { targetId: p.id }));
+        btn.addEventListener('click', () => {
+          mgVoteList.querySelectorAll('button').forEach((b) => (b.disabled = true));
+          socket.emit('votePlayer', { targetId: p.id });
+        });
         mgVoteList.appendChild(btn);
       });
     }
@@ -620,10 +762,16 @@ function updateUI(room) {
     memoryTarget = [];
     clearInterval(timingInterval);
     timingInterval = null;
+    clearInterval(clickerTimerInterval);
+    clickerTimerInterval = null;
     clearTimeout(reactionTimer);
     reactionTimer = null;
     reactionReadyAt = 0;
   }
+
+  // 실시간 순위 계산 (XP 기준)
+  const sortedIds = [...room.players].sort((a, b) => b.xp - a.xp).map((p) => p.id);
+  const rankBadges = ['🥇', '🥈', '🥉'];
 
   playerCount.textContent = room.players.length;
   playerList.innerHTML = '';
@@ -632,11 +780,14 @@ function updateUI(room) {
     const activeTurn = isPlaying && idx === room.currentTurnIndex;
     li.className = `player-item ${activeTurn ? 'active-turn' : ''}`;
 
+    const rankIdx = sortedIds.indexOf(p.id);
+    const rankIcon = rankBadges[rankIdx] || `${rankIdx + 1}`;
     const hostTag = p.id === room.hostId ? '👑 ' : '';
     const islandTag = p.skipTurn > 0 ? ' 🏝️' : '';
 
     li.innerHTML = `
       <div class="player-left">
+        <span class="rank-tag">${rankIcon}</span>
         <img src="${p.avatarUrl}" alt="${p.nickname}" class="avatar-sm" style="width:24px;height:24px;border-color:${p.color}" />
         <span>${hostTag}${p.nickname}${islandTag}</span>
       </div>
