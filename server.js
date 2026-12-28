@@ -289,14 +289,14 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== 'playing' || room.activeMinigame) return;
 
-    // 무지성 연타/중복 굴림 방지 (애니메이션 포함 1600ms 쿨다운)
+    // 무지성 연타/중복 굴림 방지 (애니메이션 포함 2800ms 쿨다운)
     const now = Date.now();
     if (room.rollLockUntil && now < room.rollLockUntil) return;
 
     const currentPlayer = room.players[room.currentTurnIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id) return;
 
-    room.rollLockUntil = now + 1600;
+    room.rollLockUntil = now + 2800;
 
     if (currentPlayer.skipTurn > 0) {
       currentPlayer.skipTurn -= 1;

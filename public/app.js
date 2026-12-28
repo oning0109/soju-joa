@@ -221,9 +221,9 @@ function animatePlayerMove(moverId, startPos, steps, onComplete) {
       setTimeout(() => {
         document.querySelectorAll('.tile.step-ping').forEach((t) => t.classList.remove('step-ping'));
         onComplete();
-      }, 150);
+      }, 300);
     }
-  }, 125);
+  }, 300);
 }
 
 function playStepSound(step) {
