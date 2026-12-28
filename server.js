@@ -272,6 +272,7 @@ io.on('connection', (socket) => {
     room.currentTurnIndex = 0;
     room.turnCount = 1;
     room.direction = 1;
+    room.rollLockUntil = 0;
     room.activeMinigame = null;
     room.players.forEach((p) => {
       p.position = 0;
@@ -289,18 +290,14 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== 'playing' || room.activeMinigame) return;
 
-    // 무지성 연타/중복 굴림 방지 (애니메이션 포함 2800ms 쿨다운)
-    const now = Date.now();
-    if (room.rollLockUntil && now < room.rollLockUntil) return;
-
     const currentPlayer = room.players[room.currentTurnIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id) return;
 
-    room.rollLockUntil = now + 2800;
-
+    // 무인도 턴 쉬기는 쿨다운 없이 즉시 다음 턴으로 넘김
     if (currentPlayer.skipTurn > 0) {
       currentPlayer.skipTurn -= 1;
-      const msg = `🏝️ ${currentPlayer.nickname}님은 무인도에 있어 이번 턴을 쉽니다.`;
+      room.rollLockUntil = 0;
+      const msg = `🏝️ ${currentPlayer.nickname}님은 무인도에 있어 이번 턴을 쉬고 탈출합니다!`;
       room.logs.push(msg);
       room.lastEvent = {
         player: currentPlayer.nickname,
@@ -312,7 +309,15 @@ io.on('connection', (socket) => {
       return;
     }
 
+    // 무지성 연타/중복 굴림 방지 (주사위 눈금 애니메이션 시간에 맞춰 잠금)
+    const now = Date.now();
+    if (room.rollLockUntil && now < room.rollLockUntil) {
+      socket.emit('rollRejected');
+      return;
+    }
+
     const dice = Math.floor(Math.random() * 6) + 1;
+    room.rollLockUntil = now + (dice * 300 + 950);
     const oldPos = currentPlayer.position;
     const newPos = (oldPos + dice) % BOARD_TILES.length;
     currentPlayer.position = newPos;

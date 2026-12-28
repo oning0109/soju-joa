@@ -135,6 +135,12 @@ function connectSocket() {
     updateUI(room);
   });
 
+  socket.on('rollRejected', () => {
+    if (!isDiceAnimating && currentRoom) {
+      updateUI(currentRoom);
+    }
+  });
+
   socket.on('gameEnded', ({ rankings, room }) => {
     updateUI(room);
     const medals = ['🥇 1등', '🥈 2등', '🥉 3등'];
@@ -573,6 +579,11 @@ function updateUI(room) {
   startGameBtn.classList.toggle('hidden', !(isHost && !isPlaying));
   rollDiceBtn.classList.toggle('hidden', !isMyTurn);
   rollDiceBtn.disabled = !isMyTurn || isDiceAnimating;
+  if (isMyTurn && currentPlayer.skipTurn > 0) {
+    rollDiceBtn.textContent = '🏝️ 무인도 1턴 쉬기 (클릭)';
+  } else {
+    rollDiceBtn.textContent = '🎲 주사위 굴리기';
+  }
   endGameBtn.classList.toggle('hidden', !(isHost && isPlaying));
   resetGameBtn.classList.toggle('hidden', !(isHost && isPlaying));
 
@@ -581,9 +592,15 @@ function updateUI(room) {
       ? '친구가 다 모이면 [게임 시작]을 누르세요!'
       : '방장이 게임을 시작하기를 기다리는 중...';
   } else if (currentPlayer) {
-    turnInfo.textContent = isMyTurn
-      ? '🔥 내 차례입니다! 주사위를 굴리세요!'
-      : `🎯 ${currentPlayer.nickname}님이 주사위를 굴릴 차례`;
+    if (currentPlayer.skipTurn > 0) {
+      turnInfo.textContent = isMyTurn
+        ? '🏝️ 무인도에 갇혔습니다! 버튼을 눌러 1턴 쉬고 탈출하세요.'
+        : `🏝️ ${currentPlayer.nickname}님이 무인도에서 1턴 쉬는 중`;
+    } else {
+      turnInfo.textContent = isMyTurn
+        ? '🔥 내 차례입니다! 주사위를 굴리세요!'
+        : `🎯 ${currentPlayer.nickname}님이 주사위를 굴릴 차례`;
+    }
   }
 
   // 말(토큰)에 디스코드 프로필 사진 표시
@@ -617,7 +634,17 @@ function updateUI(room) {
 
   if (room.lastEvent && room.lastEvent.tile) {
     const { player, tile, message } = room.lastEvent;
-    missionCard.classList.remove('hidden');
+    missionCard.className = 'mission-card';
+    void missionCard.offsetWidth; // 매 턴 애니메이션 재실행
+
+    if (tile.drinks || tile.allDrinks || tile.othersDrinks || (tile.xp && tile.xp < 0) || tile.special === 'ISLAND') {
+      missionCard.classList.add('anim-shake');
+    } else if ((tile.xp && tile.xp >= 200) || tile.special === 'EXTRA_TURN') {
+      missionCard.classList.add('anim-sparkle');
+    } else {
+      missionCard.classList.add('anim-pop');
+    }
+
     missionTitle.textContent = `${tile.icon} ${tile.id}번 ${tile.title} (${player})`;
     missionDesc.textContent = message || tile.desc;
     const tileEl = document.getElementById(`tile-${tile.id - 1}`);
