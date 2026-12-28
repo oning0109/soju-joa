@@ -286,8 +286,14 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== 'playing' || room.activeMinigame) return;
 
+    // 무지성 연타/중복 굴림 방지 (900ms 쿨다운)
+    const now = Date.now();
+    if (room.rollLockUntil && now < room.rollLockUntil) return;
+
     const currentPlayer = room.players[room.currentTurnIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id) return;
+
+    room.rollLockUntil = now + 900;
 
     if (currentPlayer.skipTurn > 0) {
       currentPlayer.skipTurn -= 1;
@@ -491,7 +497,8 @@ io.on('connection', (socket) => {
   socket.on('memoryResult', ({ success }) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || !room.activeMinigame || room.activeMinigame.type !== 'MEMORY' || room.activeMinigame.phase !== 'playing') return;
-    if (room.activeMinigame.playerId !== socket.id) return;
+    if (room.activeMinigame.resolved || room.activeMinigame.playerId !== socket.id) return;
+    room.activeMinigame.resolved = true;
 
     const player = room.players.find((p) => p.id === socket.id);
     if (player) {
@@ -514,7 +521,8 @@ io.on('connection', (socket) => {
   socket.on('minigameResult', ({ type, success, detail }) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || !room.activeMinigame || room.activeMinigame.type !== type || room.activeMinigame.phase !== 'playing') return;
-    if (room.activeMinigame.playerId !== socket.id) return;
+    if (room.activeMinigame.resolved || room.activeMinigame.playerId !== socket.id) return;
+    room.activeMinigame.resolved = true;
 
     const player = room.players.find((p) => p.id === socket.id);
     if (player) {

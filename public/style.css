@@ -515,7 +515,17 @@ input:focus {
 }
 
 .dice-box.rolling {
-  transform: rotate(360deg) scale(1.25);
+  animation: diceSpinBounce 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  border-color: #00f3ff;
+  box-shadow: 0 0 32px rgba(0, 243, 255, 0.7), 0 0 48px rgba(255, 42, 133, 0.5);
+}
+
+@keyframes diceSpinBounce {
+  0% { transform: scale(1) rotate(0deg); }
+  25% { transform: scale(1.35) rotate(160deg) translateY(-10px); }
+  55% { transform: scale(1.15) rotate(360deg) translateY(4px); }
+  80% { transform: scale(1.28) rotate(540deg) translateY(-4px); }
+  100% { transform: scale(1) rotate(720deg); }
 }
 
 .mission-card {
@@ -842,6 +852,12 @@ input:focus {
 .btn-sm {
   font-size: 0.78rem;
   padding: 6px 10px;
+}
+
+.btn-xs {
+  font-size: 0.74rem;
+  padding: 4px 10px;
+  border-radius: 999px;
 }
 
 .ranking-item {

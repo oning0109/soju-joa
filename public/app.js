@@ -28,6 +28,7 @@ const lobbyError = document.getElementById('lobby-error');
 
 const boardGrid = document.getElementById('board-grid');
 const displayRoomCode = document.getElementById('display-room-code');
+const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
 const directionBadge = document.getElementById('direction-badge');
 const turnInfo = document.getElementById('turn-info');
 const diceBox = document.getElementById('dice-box');
@@ -82,6 +83,11 @@ let reactionTimer = null;
 let timingPos = 0;
 let timingDir = 1;
 let timingInterval = null;
+let isDiceAnimating = false;
+let audioCtx = null;
+let bgmEnabled = true;
+let bgmTimer = null;
+let bgmStep = 0;
 
 const playerCount = document.getElementById('player-count');
 const playerList = document.getElementById('player-list');
@@ -157,34 +163,106 @@ function connectSocket() {
   socket.on('diceRolled', ({ dice, room }) => {
     playDiceSound();
     const diceFaces = ['🎲', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+    isDiceAnimating = true;
+    rollDiceBtn.disabled = true;
+    diceBox.classList.remove('rolling');
+    void diceBox.offsetWidth; // 애니메이션 리셋
     diceBox.classList.add('rolling');
-    diceBox.textContent = diceFaces[dice] || '🎲';
-    setTimeout(() => diceBox.classList.remove('rolling'), 300);
-    updateUI(room);
+
+    let ticks = 0;
+    const rollInterval = setInterval(() => {
+      diceBox.textContent = diceFaces[Math.floor(Math.random() * 6) + 1];
+      ticks += 1;
+      if (ticks >= 8) {
+        clearInterval(rollInterval);
+        diceBox.textContent = diceFaces[dice] || '🎲';
+        diceBox.classList.remove('rolling');
+        isDiceAnimating = false;
+        updateUI(room);
+      }
+    }, 75);
   });
 }
 
-// Web Audio API로 주사위 굴리는 효과음 생성 (외부 파일 불필요)
+function getAudioCtx() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!audioCtx) audioCtx = new AudioCtx();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+// 신스웨이브 네온 BGM 루프 (외부 파일 불필요)
+function startBgm() {
+  if (!bgmEnabled || bgmTimer) return;
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+
+  // Am - F - C - G 아르페지오 시퀀스 (Hz)
+  const scale = [
+    220.0, 261.63, 329.63, 440.0,
+    174.61, 220.0, 261.63, 349.23,
+    261.63, 329.63, 392.0, 523.25,
+    196.0, 246.94, 293.66, 392.0
+  ];
+
+  bgmTimer = setInterval(() => {
+    if (!bgmEnabled) return;
+    const c = getAudioCtx();
+    if (!c) return;
+    const freq = scale[bgmStep % scale.length];
+    const isBass = bgmStep % 4 === 0;
+    bgmStep += 1;
+
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = isBass ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isBass ? freq * 0.5 : freq, c.currentTime);
+
+    gain.gain.setValueAtTime(isBass ? 0.045 : 0.025, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.22);
+
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(c.currentTime);
+    osc.stop(c.currentTime + 0.23);
+  }, 240);
+}
+
+function stopBgm() {
+  if (bgmTimer) {
+    clearInterval(bgmTimer);
+    bgmTimer = null;
+  }
+}
+
+bgmToggleBtn.addEventListener('click', () => {
+  bgmEnabled = !bgmEnabled;
+  bgmToggleBtn.textContent = bgmEnabled ? '🔊 BGM ON' : '🔇 BGM OFF';
+  if (bgmEnabled) startBgm();
+  else stopBgm();
+});
+
+// Web Audio API로 주사위 굴리는 효과음 생성
 function playDiceSound() {
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const notes = [320, 440, 380, 520, 660];
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const notes = [280, 360, 420, 510, 620, 740];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.05);
-      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.05 + 0.07);
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.08);
+      gain.gain.setValueAtTime(0.11, ctx.currentTime + i * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.08 + 0.09);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + i * 0.05);
-      osc.stop(ctx.currentTime + i * 0.05 + 0.07);
+      osc.start(ctx.currentTime + i * 0.08);
+      osc.stop(ctx.currentTime + i * 0.08 + 0.09);
     });
   } catch (e) {
-    // 브라우저 오디오 정책으로 차단된 경우 무시
+    // 무시
   }
 }
 
@@ -194,9 +272,12 @@ logoutBtn.addEventListener('click', async () => {
 });
 
 createRoomBtn.addEventListener('click', () => {
-  if (!socket) return;
+  if (!socket || createRoomBtn.disabled) return;
+  createRoomBtn.disabled = true;
   lobbyError.textContent = '';
+  startBgm();
   socket.emit('createRoom', {}, (res) => {
+    createRoomBtn.disabled = false;
     if (res.error) {
       lobbyError.textContent = res.error;
       return;
@@ -206,9 +287,12 @@ createRoomBtn.addEventListener('click', () => {
 });
 
 joinRoomBtn.addEventListener('click', () => {
-  if (!socket) return;
+  if (!socket || joinRoomBtn.disabled) return;
+  joinRoomBtn.disabled = true;
   lobbyError.textContent = '';
+  startBgm();
   socket.emit('joinRoom', { roomCode: roomCodeInput.value }, (res) => {
+    joinRoomBtn.disabled = false;
     if (res.error) {
       lobbyError.textContent = res.error;
       return;
@@ -217,21 +301,33 @@ joinRoomBtn.addEventListener('click', () => {
   });
 });
 
-startGameBtn.addEventListener('click', () => socket && socket.emit('startGame'));
-rollDiceBtn.addEventListener('click', () => {
+startGameBtn.addEventListener('click', () => {
   if (!socket) return;
+  startBgm();
+  socket.emit('startGame');
+});
+rollDiceBtn.addEventListener('click', () => {
+  if (!socket || rollDiceBtn.disabled || isDiceAnimating) return;
+  startBgm();
   rollDiceBtn.disabled = true;
   socket.emit('rollDice');
 });
 resetGameBtn.addEventListener('click', () => socket && socket.emit('resetGame'));
 endGameBtn.addEventListener('click', () => socket && socket.emit('endGame'));
 closeRankingBtn.addEventListener('click', () => rankingModal.classList.add('hidden'));
-mgReadyBtn.addEventListener('click', () => socket && socket.emit('readyMinigame'));
+mgReadyBtn.addEventListener('click', () => {
+  if (!socket || mgReadyBtn.disabled) return;
+  mgReadyBtn.disabled = true;
+  socket.emit('readyMinigame');
+});
 mgClickBtn.addEventListener('click', () => socket && socket.emit('minigameClick'));
 
 mgReactionBtn.addEventListener('click', () => {
+  if (mgReactionBtn.disabled) return;
+  mgReactionBtn.disabled = true;
   if (reactionReadyAt === 0) {
     clearTimeout(reactionTimer);
+    reactionTimer = null;
     socket.emit('minigameResult', { type: 'REACTION', success: false, detail: '순발력(부정출발)' });
     return;
   }
@@ -243,11 +339,16 @@ mgReactionBtn.addEventListener('click', () => {
 mgOddBtn.addEventListener('click', () => submitOddEven(1));
 mgEvenBtn.addEventListener('click', () => submitOddEven(0));
 function submitOddEven(choice) {
+  if (mgOddBtn.disabled || mgEvenBtn.disabled) return;
+  mgOddBtn.disabled = true;
+  mgEvenBtn.disabled = true;
   const num = Math.floor(Math.random() * 6) + 1;
   socket.emit('minigameResult', { type: 'ODDEVEN', success: num % 2 === choice, detail: `홀짝(주사위 ${num})` });
 }
 
 mgTimingBtn.addEventListener('click', () => {
+  if (mgTimingBtn.disabled) return;
+  mgTimingBtn.disabled = true;
   clearInterval(timingInterval);
   timingInterval = null;
   const ok = timingPos >= 65 && timingPos <= 90;
@@ -345,7 +446,7 @@ function updateUI(room) {
 
   startGameBtn.classList.toggle('hidden', !(isHost && !isPlaying));
   rollDiceBtn.classList.toggle('hidden', !isMyTurn);
-  rollDiceBtn.disabled = !isMyTurn;
+  rollDiceBtn.disabled = !isMyTurn || isDiceAnimating;
   endGameBtn.classList.toggle('hidden', !(isHost && isPlaying));
   resetGameBtn.classList.toggle('hidden', !(isHost && isPlaying));
 
